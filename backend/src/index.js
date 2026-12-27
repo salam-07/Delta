@@ -6,6 +6,8 @@ import cors from "cors";
 import path from "path";
 
 // local imports
+import { priceWrite, resumePrices } from "./lib/priceEngine.js";
+import { settleDueLoans } from "./lib/loans.js";
 import { connectDB } from "./lib/db.js";
 import { app, server } from "./lib/socket.js";
 import authRoutes from "./routes/auth.route.js";
@@ -27,6 +29,7 @@ app.use(cookieParser());
 app.use(cors(
     {
         origin: "http://localhost:5173",
+        exposedHeaders: ["X-Market-Time"],
         credentials: true
     }
 ));
@@ -46,5 +49,14 @@ if (process.env.NODE_ENV === "production") {
 
 server.listen(PORT, () => {
     console.log("Server running on port", PORT);
-    connectDB();
+    const connected = connectDB();
+    connected.then(() => priceWrite(resumePrices)).catch(error => console.error("Price recovery failed", error));
+    connected.then(async function sweep() {
+        try {
+            await settleDueLoans();
+        } catch (error) {
+            console.error("Loan settlement failed", error);
+        }
+        setTimeout(sweep, 5000).unref();
+    });
 });

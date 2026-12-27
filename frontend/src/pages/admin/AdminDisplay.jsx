@@ -2,12 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { useMarketStore } from "../../store/useMarketStore";
 import { useAdminStore } from "../../store/useAdminStore";
 import { useSocketStore } from "../../store/useSocketStore";
+import { standings } from "../../lib/valuation";
 import { Change } from "../../components/ui/Readout";
 import { Lamp } from "../../components/ui/Feedback";
 import { clockTime, count, money, priceChange } from "../../lib/format";
 
+// Remount only the number on a fresh tick, including consecutive moves in
+// the same direction. The adjacent change figure is still relative to open.
+const LivePrice = ({ stock }) => (
+    <span key={stock.priceAt} className={stock.tick > 0 ? "quote-rise" : stock.tick < 0 ? "quote-fall" : ""}>
+        {money(stock.price)}
+    </span>
+);
+
 /** How often the roster is re-read for the leaderboard, in milliseconds. */
-const ROSTER_POLL = 20_000;
+const ROSTER_POLL = 5_000;
 
 /** Prices shown at once. Anything past this is named in the panel header. */
 const BOARD_SIZE = 10;
@@ -20,11 +29,15 @@ const BOARD_SIZE = 10;
  * product because the viewing distance is metres, not centimetres.
  */
 const AdminDisplay = () => {
-    const { stocks, fetchAllStocks, marketOpen } = useMarketStore();
+    const { stocks, fetchAllStocks, marketOpen, fetchMarketStatus } = useMarketStore();
     const { users, getAllUsers } = useAdminStore();
     const { onlineUsers } = useSocketStore();
 
     const [time, setTime] = useState(() => clockTime());
+
+    useEffect(() => {
+        fetchMarketStatus();
+    }, [fetchMarketStatus]);
 
     useEffect(() => {
         const tick = setInterval(() => setTime(clockTime()), 1000);
@@ -34,7 +47,7 @@ const AdminDisplay = () => {
     useEffect(() => {
         fetchAllStocks();
         getAllUsers();
-    }, [fetchAllStocks, getAllUsers]);
+    }, [fetchAllStocks, getAllUsers, marketOpen]);
 
     // Balances and holdings change when anyone trades, and no socket event
     // carries that. This used to be an effect keyed on `stocks`, which re-read
@@ -52,30 +65,14 @@ const AdminDisplay = () => {
         [stocks]
     );
 
-    const leaderboard = useMemo(
-        () =>
-            users
-                .map((user) => ({
-                    id: user._id,
-                    name: user.fullName || "Unnamed",
-                    assets:
-                        (Number(user.balance) || 0) +
-                        (user.portfolio ?? []).reduce((sum, holding) => {
-                            const live = stocks.find((stock) => stock.ticker === holding.ticker);
-                            return sum + (Number(live?.price) || 0) * (Number(holding.amount) || 0);
-                        }, 0),
-                }))
-                .sort((a, b) => b.assets - a.assets)
-                .slice(0, 6),
-        [users, stocks]
-    );
+    const leaderboard = useMemo(() => standings(users, stocks).slice(0, 6), [users, stocks]);
 
     const tape = stocks.map((stock) => {
         const { percent } = priceChange(stock);
         return (
             <span key={stock._id ?? stock.ticker} className="flex items-center gap-2.5 px-6 text-lg">
                 <span className="text-phosphor">{stock.ticker}</span>
-                <span className="text-phosphor-bright">{money(stock.price)}</span>
+                <span className="text-phosphor-bright"><LivePrice stock={stock} /></span>
                 <Change percent={percent} showAbsolute={false} className="text-lg" />
             </span>
         );
@@ -167,7 +164,7 @@ const AdminDisplay = () => {
                                         </div>
                                         <div className="shrink-0 text-right">
                                             <div className="font-term text-3xl text-phosphor-bright">
-                                                {money(stock.price)}
+                                                <LivePrice stock={stock} />
                                             </div>
                                             <Change
                                                 absolute={absolute}
@@ -185,7 +182,7 @@ const AdminDisplay = () => {
 
                 <section className="flex min-h-0 shrink-0 flex-col border-t border-phosphor/20 xl:w-[26rem] xl:border-t-0">
                     <h2 className="shrink-0 border-b border-phosphor/20 px-6 py-2.5 font-term text-sm uppercase tracking-label text-phosphor-mid">
-                        Standings
+                        Standings by net worth
                     </h2>
 
                     {leaderboard.length === 0 ? (
@@ -208,7 +205,7 @@ const AdminDisplay = () => {
                                         {entry.name}
                                     </span>
                                     <span className="shrink-0 font-term text-lg text-phosphor">
-                                        {money(entry.assets)}
+                                        {money(entry.netWorth)}
                                     </span>
                                 </li>
                             ))}

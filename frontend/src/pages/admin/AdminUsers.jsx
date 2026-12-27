@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, RefreshCw, Users } from "lucide-react";
+import { holdingsValue, netWorth } from "../../lib/valuation";
 import AdminLayout from "../../layouts/AdminLayout";
 import { useAdminStore } from "../../store/useAdminStore";
 import { useMarketStore } from "../../store/useMarketStore";
@@ -20,7 +21,8 @@ const COLUMNS = [
     { key: "email", label: "Email", align: "left" },
     { key: "balance", label: "Cash", align: "right" },
     { key: "portfolioValue", label: "Holdings", align: "right" },
-    { key: "totalAssets", label: "Net worth", align: "right" },
+    { key: "debt", label: "Debt", align: "right" },
+    { key: "totalNetWorth", label: "Net worth", align: "right" },
     { key: "holdingsCount", label: "Positions", align: "right" },
 ];
 
@@ -35,11 +37,11 @@ const COLUMNS = [
  */
 const AdminUsers = () => {
     const { users, isUsersLoading, getAllUsers } = useAdminStore();
-    const { stocks, fetchAllStocks } = useMarketStore();
+    const { stocks, fetchAllStocks, marketOpen } = useMarketStore();
     const { onlineUsers } = useSocketStore();
 
     const [query, setQuery] = useState("");
-    const [sortBy, setSortBy] = useState("totalAssets");
+    const [sortBy, setSortBy] = useState("totalNetWorth");
     const [sortOrder, setSortOrder] = useState("desc");
     const [presence, setPresence] = useState("all");
     const [visible, setVisible] = useState(PAGE);
@@ -47,7 +49,9 @@ const AdminUsers = () => {
     useEffect(() => {
         getAllUsers();
         fetchAllStocks();
-    }, [getAllUsers, fetchAllStocks]);
+        const poll = setInterval(getAllUsers, 15000);
+        return () => clearInterval(poll);
+    }, [getAllUsers, fetchAllStocks, marketOpen]);
 
     // `onlineUsers` was missing from these dependencies, so presence froze at
     // whatever it happened to be when the roster first loaded. The empty-stocks
@@ -56,19 +60,12 @@ const AdminUsers = () => {
     const roster = useMemo(
         () =>
             users.map((user) => {
-                const portfolioValue = (user.portfolio ?? []).reduce((total, holding) => {
-                    const stock = stocks.find((candidate) => candidate.ticker === holding.ticker);
-                    const price = stock ? Number(stock.price) : 0;
-                    const amount = Number(holding.amount) || 0;
-                    return total + price * amount;
-                }, 0);
-
-                const balance = Number(user.balance) || 0;
+                const portfolioValue = holdingsValue(user.portfolio, stocks);
 
                 return {
                     ...user,
                     portfolioValue,
-                    totalAssets: balance + portfolioValue,
+                    totalNetWorth: netWorth(user, portfolioValue),
                     holdingsCount: (user.portfolio ?? []).length,
                     isOnline: onlineUsers.includes(user._id),
                 };
@@ -113,7 +110,7 @@ const AdminUsers = () => {
     const SortIcon = sortOrder === "asc" ? ArrowUp : ArrowDown;
 
     const online = roster.filter((user) => user.isOnline).length;
-    const totalAssets = roster.reduce((sum, user) => sum + user.totalAssets, 0);
+    const totalNetWorth = roster.reduce((sum, user) => sum + user.totalNetWorth, 0);
     const totalCash = roster.reduce((sum, user) => sum + (Number(user.balance) || 0), 0);
 
     const refresh = () => {
@@ -143,7 +140,7 @@ const AdminUsers = () => {
                         <Readout label="Cash held" value={money(totalCash)} />
                         <Readout
                             label="Net worth"
-                            value={money(totalAssets)}
+                            value={money(totalNetWorth)}
                             note={`Started from ${money(roster.length * STARTING_CASH)}`}
                         />
                     </ReadoutStrip>
@@ -211,7 +208,7 @@ const AdminUsers = () => {
                             <div className="hidden overflow-x-auto lg:block">
                                 <table className="w-full min-w-[52rem]">
                                     <caption className="sr-only">
-                                        Participants with cash, holdings value and net worth
+                                        Participants with cash, holdings value, debt and net worth
                                     </caption>
                                     <thead>
                                         <tr className="border-b border-phosphor/20 bg-ink-raised">
@@ -252,6 +249,7 @@ const AdminUsers = () => {
                                                         </span>
                                                         <span className="font-term text-sm text-phosphor-bright">
                                                             {user.fullName || "Unnamed"}
+                                                            {user.overdue && <span className="ml-2 text-xs text-signal-down">Overdue</span>}
                                                         </span>
                                                         <Lamp on={user.isOnline} />
                                                         <span className="sr-only">
@@ -268,8 +266,11 @@ const AdminUsers = () => {
                                                 <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
                                                     {money(user.portfolioValue)}
                                                 </td>
+                                                <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
+                                                    {money(user.debt)}
+                                                </td>
                                                 <td className="px-4 py-3 text-right font-term text-sm text-phosphor">
-                                                    {money(user.totalAssets)}
+                                                    {money(user.totalNetWorth)}
                                                 </td>
                                                 <td className="px-4 py-3 text-right font-term text-sm text-phosphor-mid">
                                                     {count(user.holdingsCount)}
@@ -290,9 +291,10 @@ const AdminUsers = () => {
                                                 <span className="truncate font-term text-sm text-phosphor-bright">
                                                     {user.fullName || "Unnamed"}
                                                 </span>
+                                                {user.overdue && <span className="shrink-0 text-xs text-signal-down">Overdue</span>}
                                             </span>
                                             <span className="shrink-0 font-term text-sm text-phosphor">
-                                                {money(user.totalAssets)}
+                                                {money(user.totalNetWorth)}
                                             </span>
                                         </div>
                                         <p className="mt-1 truncate font-term text-[11px] text-phosphor-mid">
@@ -306,6 +308,10 @@ const AdminUsers = () => {
                                             <span className="flex gap-1.5">
                                                 <dt>Holdings</dt>
                                                 <dd className="text-phosphor-bright">{money(user.portfolioValue)}</dd>
+                                            </span>
+                                            <span className="flex gap-1.5">
+                                                <dt>Debt</dt>
+                                                <dd className="text-phosphor-bright">{money(user.debt)}</dd>
                                             </span>
                                             <span className="flex gap-1.5">
                                                 <dt>Positions</dt>

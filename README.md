@@ -10,11 +10,30 @@ The administrator creates the stocks, sets prices, and publishes market news. Pa
 
 - **Live trading:** Buy and sell stocks and see price updates in real time.
 - **Portfolio tracking:** View your stocks, cash balance, and trade history.
+- **Quick loans:** Borrow when cash is low, track the time remaining, and repay early from the Loans tab.
 - **Market charts:** Follow stock prices and their history.
 - **Market news:** Read news and events published by the administrator.
 - **Admin controls:** Manage stocks, change prices, publish news, and open or close trading.
 - **Activity tracking:** View participants, trades, and market analytics.
 - **Separate access:** Participants and administrators have their own dashboards.
+
+## Loan rules and scoring
+
+Participants can borrow any amount from $0.01 to $3,000 at any cash balance while trading is open. One loan may be outstanding at a time. Administrators set the interest rate in Overview. It starts at 10% and applies to new loans. The Loans tab shows the full cost before confirmation.
+
+In-app reminders appear every five trading minutes. Delta collects the full payment from cash after 15 minutes of open trading. If cash is short, the loan becomes overdue. Trading and manual repayment remain available. Every 15 overdue minutes Delta retries collection at the current amount. Each failed retry doubles only the interest. For a $1,000 loan at 10%, a missed deadline leaves $1,100 due. Failed retries at minutes 30 and 45 bring the debt to $1,200 and $1,400 respectively. Closing the market pauses the clock. Signing out does not.
+
+The highest net worth wins. Net worth equals cash plus holdings at live prices minus outstanding principal and interest. Analytics reports outstanding and overdue balances, repayments and interest collected.
+
+## Development price targets
+
+Choose a target and speed for each affected stock when drafting or editing a development. Immediate takes 10 seconds, Fast takes 30 seconds, Normal takes 90 seconds and Slow takes 150 seconds. Normal is the default for existing drafts.
+
+Publication starts a randomized path from each current price. The server saves that path and broadcasts a shared batch of prices every second, independent of whether orders are open. A newer target replaces the current move. Withdrawing or deleting a development stops its unfinished moves at the current prices.
+
+In Overview, select a stock, enter a target or use the step buttons, choose a pace and apply the move. The controls on the Stocks page still adjust prices instantly. Publish next uses the oldest unpublished draft, including withdrawn drafts. Current targets shows the last published development still on the wire and the targets it had at publication. Editing its targets takes effect on republication.
+
+Charts show the last 10 minutes by default, with 20-minute, 40-minute, 1-hour and 2-hour ranges. Chart returns use the selected period. Board changes use the opening price. The floor display flashes the direction of the latest tick.
 
 ## Mission / Purpose
 

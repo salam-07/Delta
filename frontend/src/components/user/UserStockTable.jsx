@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Landmark, RefreshCcw } from "lucide-react";
 import { useMarketStore } from "../../store/useMarketStore";
 import { useTradeStore } from "../../store/useTradeStore";
@@ -20,12 +20,9 @@ const UserStockTable = ({ showRefreshButton = true, title = "Market" }) => {
     const [shareAmounts, setShareAmounts] = useState({});
     const [pending, setPending] = useState(null);
 
-    const { stocks, isStocksLoading, fetchAllStocks } = useMarketStore();
-    const { buyStock, sellStock, isTrading } = useTradeStore();
-
-    useEffect(() => {
-        fetchAllStocks();
-    }, [fetchAllStocks]);
+    const { stocks, isStocksLoading, fetchAllStocks, marketOpen } = useMarketStore();
+    const { buyStock, sellStock, isTrading, terms, accountError } = useTradeStore();
+    const blocked = isTrading || !terms || accountError || !marketOpen;
 
     const getShareAmount = (stockId) => shareAmounts[stockId] ?? 1;
 
@@ -57,7 +54,7 @@ const UserStockTable = ({ showRefreshButton = true, title = "Market" }) => {
                 variant="buy"
                 className="min-w-[4.25rem]"
                 onClick={() => handleTrade("buy", stock.ticker, stock._id)}
-                disabled={isTrading}
+                disabled={blocked}
                 loading={isPending(stock._id, "buy")}
             >
                 Buy
@@ -75,7 +72,7 @@ const UserStockTable = ({ showRefreshButton = true, title = "Market" }) => {
                 variant="sell"
                 className="min-w-[4.25rem]"
                 onClick={() => handleTrade("sell", stock.ticker, stock._id)}
-                disabled={isTrading}
+                disabled={blocked}
                 loading={isPending(stock._id, "sell")}
             >
                 Sell

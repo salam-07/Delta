@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import AdminLayout from "../../layouts/AdminLayout";
 import { useMarketStore } from "../../store/useMarketStore";
 import { useAdminStore } from "../../store/useAdminStore";
-import PriceChart from "../../components/PriceChart";
+
 import { Panel, PanelHeader } from "../../components/ui/Panel";
 import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/Field";
 import { Change, Readout, ReadoutStrip } from "../../components/ui/Readout";
 import { ErrorPanel, LoadingPanel } from "../../components/ui/Feedback";
 import { money, priceChange } from "../../lib/format";
+
+const PriceChart = lazy(() => import("../../components/PriceChart"));
 
 /**
  * One listing, in full: its price, the record of how it got there, and the
@@ -23,24 +25,24 @@ const AdminStockView = () => {
     const [companyInfo, setCompanyInfo] = useState("");
 
     const {
-        stock,
         stocks,
-        fetchStock,
-        fetchStockHistory,
         fetchAllStocks,
         fetchStockCompanyInfo,
-        isStockLoading,
         isStocksLoading,
     } = useMarketStore();
 
+    const stock = stocks.find(item => item._id === stockId);
     const { updateStock, updatingStockId } = useAdminStore();
 
     useEffect(() => {
         if (!stockId) return;
-        fetchStock(stockId);
-        fetchStockHistory(stockId);
-        fetchStockCompanyInfo(stockId).then((data) => setCompanyInfo(data.companyInfo || ""));
-    }, [stockId, fetchStock, fetchStockHistory, fetchStockCompanyInfo]);
+        let active = true;
+        setCompanyInfo("");
+        fetchStockCompanyInfo(stockId).then(data => {
+            if (active) setCompanyInfo(data.companyInfo || "");
+        });
+        return () => { active = false; };
+    }, [stockId, fetchStockCompanyInfo]);
 
     useEffect(() => {
         fetchAllStocks();
@@ -53,11 +55,7 @@ const AdminStockView = () => {
 
     const adjust = async (direction) => {
         const newPrice = Math.max(0.01, Number(stock.price) + stepValue() * direction);
-        const updated = await updateStock(stockId, { newPrice });
-        if (updated) {
-            fetchStock(stockId);
-            fetchStockHistory(stockId);
-        }
+        await updateStock(stockId, { newPrice });
     };
 
     // A switcher, not a form field: changing it navigates. It sits in the page
@@ -88,7 +86,7 @@ const AdminStockView = () => {
         </>
     );
 
-    if (isStockLoading && !stock) {
+    if (isStocksLoading && !stock) {
         return (
             <AdminLayout title="Listing">
                 <Panel>
@@ -152,12 +150,12 @@ const AdminStockView = () => {
                             prefix="$"
                             containerClassName="sm:w-40"
                         />
-                        <div className="flex gap-2">
-                            <Button variant="buy" size="lg" onClick={() => adjust(1)} loading={busy}>
+                        <div className="flex flex-wrap gap-2">
+                            <Button variant="buy" size="lg" className="max-sm:flex-1 max-sm:!px-2" onClick={() => adjust(1)} loading={busy}>
                                 <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
                                 Raise {money(stepValue())}
                             </Button>
-                            <Button variant="sell" size="lg" onClick={() => adjust(-1)} loading={busy}>
+                            <Button variant="sell" size="lg" className="max-sm:flex-1 max-sm:!px-2" onClick={() => adjust(-1)} loading={busy}>
                                 <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
                                 Lower {money(stepValue())}
                             </Button>
@@ -172,7 +170,9 @@ const AdminStockView = () => {
                 <Panel>
                     <PanelHeader label="Price record" />
                     <div className="px-4 py-4">
-                        <PriceChart stockId={stockId} height={300} />
+                        <Suspense fallback={<LoadingPanel label="Loading chart" />}>
+                            <PriceChart key={stockId} stockId={stockId} height={300} />
+                        </Suspense>
                     </div>
                 </Panel>
 

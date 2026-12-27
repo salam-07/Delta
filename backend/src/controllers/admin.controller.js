@@ -1,9 +1,13 @@
+import { isObjectIdOrHexString } from "mongoose";
+import { SPEEDS } from "../lib/pricePath.js";
+import { priceWrite, setManualPrice, startMoves, stopMoves } from "../lib/priceEngine.js";
 import Stock from "../models/stock.model.js";
 import User from "../models/user.model.js";
 import Development from "../models/development.model.js";
 import History from "../models/history.model.js";
 import Trade from "../models/trade.model.js";
-import Market from "../models/market.model.js";
+import { cents, changeMarketStatus, settleDueLoans } from "../lib/loans.js";
+import Market, { DEFAULT_LOAN_RATE } from "../models/market.model.js";
 import { emitToAll } from "../lib/socket.js";
 
 export const createStock = async (req, res) => {
@@ -43,6 +47,7 @@ export const createStock = async (req, res) => {
         if (newStock) {
             await newStock.save();
             await newHistory.save();
+            emitToAll("listingsChanged");
             res.status(201).json({
                 _id: newStock._id,
                 ticker: newStock.ticker,
@@ -62,30 +67,23 @@ export const createStock = async (req, res) => {
 
 export const updatePrice = async (req, res) => {
     try {
-        const { newPrice } = req.body;
+        const { newPrice, speed } = req.body;
         const { id } = req.params;
-        if (!newPrice) {
-            return res.status(404).json({ message: "All fields required" });
+        const price = cents(Number(newPrice));
+        if (!isObjectIdOrHexString(id) || !Number.isSafeInteger(Math.round(price * 100)) || price < 0.01) {
+            return res.status(400).json({ message: "Enter a positive price." });
         }
-
-        const updatedStock = await Stock.findByIdAndUpdate(id, { price: newPrice }, { new: true });
-        const newHistory = new History(
-            {
-                stockId: updatedStock._id,
-                price: newPrice,
-            }
-        );
-        await newHistory.save();
-
-        // Emit real-time stock price update to all connected clients
-        emitToAll("stockPriceUpdated", {
-            stockId: updatedStock._id,
-            ticker: updatedStock.ticker,
-            name: updatedStock.name,
-            price: updatedStock.price,
-            openingPrice: updatedStock.openingPrice
+        if (speed !== undefined && (typeof speed !== "string" || !Object.hasOwn(SPEEDS, speed) || price !== newPrice)) {
+            return res.status(400).json({ message: "Choose a pace and a price with up to two decimal places." });
+        }
+        const updatedStock = await priceWrite(async () => {
+            if (speed === undefined) return setManualPrice(id, price);
+            const prices = await startMoves({ stockPriceChanges: [{ stockId: id, newPrice: price, speed }] });
+            if (prices.has(id.toLowerCase())) return { _id: id, price: prices.get(id.toLowerCase()), newPrice: price, speed };
         });
+        if (!updatedStock) return res.status(404).json({ message: "Stock not found." });
 
+        emitToAll("priceMovesChanged");
         res.status(200).json(updatedStock);
 
     } catch (error) {
@@ -94,18 +92,39 @@ export const updatePrice = async (req, res) => {
     }
 };
 
+// Only administrators can see destinations. Clients advance the countdown
+// from the same priceAt ticks as the trading screens, without polling.
+export const showPriceMoves = async (_req, res) => {
+    const stocks = await Stock.find({ "movement.nextAt": { $exists: true } }).select("+movement").lean();
+    res.json(stocks.map(({ _id, movement: { developmentId, prices, startedAt } }) => ({
+        stockId: _id, developmentId, target: prices.at(-1), startedAt, endsAt: startedAt + prices.length * 1000,
+    })));
+};
+
 export const deleteStock = async (req, res) => {
     try {
         const { id } = req.params;
-        const deletedStock = await Stock.findByIdAndDelete(id);
+        const deletedStock = await priceWrite(() => Stock.findByIdAndDelete(id));
         if (!deletedStock) return res.status(404).json({ message: "Stock not found" });
 
+        emitToAll("listingsChanged");
         res.status(200).json({ message: "Stock Deleted!" });
     } catch (error) {
         console.error("Error in deleteStock controller", error);
         res.status(500).json({ message: "Internal Server Error" });
     }
 };
+
+async function validTargets(changes) {
+    if (!Array.isArray(changes)) return false;
+    if (!changes.length) return true;
+    if (changes.some(change => !isObjectIdOrHexString(change?.stockId) ||
+        !Number.isFinite(change.newPrice) || change.newPrice < 0.01 || cents(change.newPrice) !== change.newPrice ||
+        (change.speed !== undefined && (typeof change.speed !== "string" || !Object.hasOwn(SPEEDS, change.speed))))) return false;
+    const stocks = await Stock.find({ _id: { $in: changes.map(c => c.stockId) } }).select("ticker").lean();
+    const tickers = new Map(stocks.map(stock => [String(stock._id), stock.ticker]));
+    return stocks.length === changes.length && changes.every(c => tickers.get(c.stockId) === c.ticker);
+}
 
 export const newDevelopment = async (req, res) => {
     try {
@@ -120,23 +139,8 @@ export const newDevelopment = async (req, res) => {
         // if development already exists, then show message
         if (development) return res.status(400).json({ message: "Development already exists" });
 
-        // Validate stock price changes if provided
-        if (stockPriceChanges.length > 0) {
-            for (const change of stockPriceChanges) {
-                if (!change.stockId || !change.ticker || change.newPrice < 0) {
-                    return res.status(400).json({
-                        message: "Invalid stock price change data. All fields are required and price must be non-negative."
-                    });
-                }
-
-                // Verify stock exists
-                const stock = await Stock.findById(change.stockId).lean();
-                if (!stock) {
-                    return res.status(404).json({
-                        message: `Stock with ID ${change.stockId} not found`
-                    });
-                }
-            }
+        if (!await validTargets(stockPriceChanges)) {
+            return res.status(400).json({ message: "Choose a listed stock, a positive price with up to two decimal places and a valid speed for each target." });
         }
 
         // create new development
@@ -148,6 +152,7 @@ export const newDevelopment = async (req, res) => {
 
         if (newDev) {
             await newDev.save();
+            emitToAll("draftsChanged");
             res.status(201).json({
                 _id: newDev._id,
                 title: newDev.title,
@@ -171,23 +176,8 @@ export const editDevelopment = async (req, res) => {
             return res.status(400).json({ message: "Content is required" });
         }
 
-        // Validate stock price changes if provided
-        if (stockPriceChanges.length > 0) {
-            for (const change of stockPriceChanges) {
-                if (!change.stockId || !change.ticker || change.newPrice < 0) {
-                    return res.status(400).json({
-                        message: "Invalid stock price change data. All fields are required and price must be non-negative."
-                    });
-                }
-
-                // Verify stock exists
-                const stock = await Stock.findById(change.stockId).lean();
-                if (!stock) {
-                    return res.status(404).json({
-                        message: `Stock with ID ${change.stockId} not found`
-                    });
-                }
-            }
+        if (!await validTargets(stockPriceChanges)) {
+            return res.status(400).json({ message: "Choose a listed stock, a positive price in cents and a valid speed for each target." });
         }
 
         const updateData = {
@@ -212,6 +202,7 @@ export const editDevelopment = async (req, res) => {
 
         const updatedDev = await Development.findByIdAndUpdate(id, updateData, { new: true });
         if (!updatedDev) return res.status(404).json({ message: "Development not found" });
+        emitToAll(updatedDev.posted ? "developmentsChanged" : "draftsChanged");
         res.status(200).json(updatedDev);
 
     } catch (error) {
@@ -223,9 +214,14 @@ export const editDevelopment = async (req, res) => {
 export const deleteDevelopment = async (req, res) => {
     try {
         const { id } = req.params;
-        const deletedDev = await Development.findByIdAndDelete(id);
+        const deletedDev = await priceWrite(async () => {
+            const deleted = await Development.findByIdAndDelete(id);
+            if (deleted) await stopMoves(id);
+            return deleted;
+        });
         if (!deletedDev) return res.status(404).json({ message: "Development not found" });
 
+        emitToAll(deletedDev.posted ? "developmentsChanged" : "draftsChanged");
         res.status(200).json({ message: "Development deleted successfully!" });
     } catch (error) {
         console.error("Error in deleteDevelopment controller", error);
@@ -238,7 +234,7 @@ export const deleteDevelopment = async (req, res) => {
 // portal reads its list and detail views from here.
 export const showDevelopments = async (req, res) => {
     try {
-        const devs = await Development.find({}).sort({ createdAt: -1 }).lean();
+        const devs = await Development.find({}).select("+publishedTargets").sort({ createdAt: -1, _id: -1 }).lean();
         res.status(200).json(devs);
     } catch (error) {
         console.error("Error in showDevelopments controller", error);
@@ -264,55 +260,20 @@ export const postDevelopment = async (req, res) => {
         const { id } = req.params;
         const { status } = req.body;
 
-        // Get the development first to access stock price changes
-        const development = await Development.findById(id);
-        if (!development) return res.status(404).json({ message: "Development not found" });
-
-        // If posting the development (status = true) and there are stock price changes
-        if (status === true && development.stockPriceChanges && development.stockPriceChanges.length > 0) {
-            // Apply stock price changes
-            for (const change of development.stockPriceChanges) {
-                try {
-                    // Update stock price
-                    const updatedStock = await Stock.findByIdAndUpdate(
-                        change.stockId,
-                        { price: change.newPrice },
-                        { new: true }
-                    );
-
-                    if (updatedStock) {
-                        // Create history entry
-                        const newHistory = new History({
-                            stockId: updatedStock._id,
-                            price: change.newPrice,
-                        });
-                        await newHistory.save();
-
-                        // Emit real-time stock price update to all connected clients
-                        emitToAll("stockPriceUpdated", {
-                            stockId: updatedStock._id,
-                            ticker: updatedStock.ticker,
-                            name: updatedStock.name,
-                            price: updatedStock.price,
-                            openingPrice: updatedStock.openingPrice
-                        });
-                    }
-                } catch (stockUpdateError) {
-                    console.log(`Error updating stock ${change.ticker}:`, stockUpdateError);
-                    // Continue with other stocks even if one fails
-                }
-            }
-        }
-
-        // Update development status
-        const updatedDev = await Development.findByIdAndUpdate(id, { posted: status }, { new: true });
-        if (!updatedDev) return res.status(404).json({ message: "Development not found" });
-
-        res.status(200).json({
-            ...updatedDev.toObject(),
-            message: status ? "Development posted and stock prices updated successfully!" : "Development status updated successfully!"
+        if (typeof status !== "boolean") return res.status(400).json({ message: "Invalid publish state." });
+        const updatedDev = await priceWrite(async () => {
+            const development = await Development.findById(id).lean();
+            if (!development || development.posted === status) return development;
+            if (status) await startMoves(development);
+            else await stopMoves(id);
+            const update = status
+                ? { posted: true, publishedAt: new Date(), publishedTargets: development.stockPriceChanges }
+                : { posted: false, $unset: { publishedAt: 1, publishedTargets: 1 } };
+            return Development.findByIdAndUpdate(id, update, { new: true }).lean();
         });
-
+        if (!updatedDev) return res.status(404).json({ message: "Development not found" });
+        emitToAll("developmentsChanged");
+        res.json(updatedDev);
     } catch (error) {
         console.log("error in postDevelopment", error);
         res.status(500).json({ message: "Internal Server Error" });
@@ -322,8 +283,11 @@ export const postDevelopment = async (req, res) => {
 
 export const showUsers = async (req, res) => {
     try {
-        const users = await User.find({ role: { $ne: "admin" } }).select("-password").lean();
-        res.status(200).json(users);
+        await settleDueLoans();
+        const users = await User.find({ role: { $ne: "admin" } }).select("-password -loanHistory").lean();
+        res.json(users.map(({ loan, ...user }) => ({
+            ...user, debt: loan?.repayment ?? 0, overdue: loan?.status === "overdue",
+        })));
     } catch (error) {
         console.log("Error in showUsers controller", error);
         res.status(500).json({ error: "Internal Server Error" });
@@ -345,6 +309,16 @@ export const showTradingHistory = async (req, res) => {
     }
 };
 
+export async function setLoanRate(req, res) {
+    const rate = req.body?.rate;
+    if (!Number.isFinite(rate) || rate < 0 || rate !== cents(rate) || !Number.isSafeInteger(Math.round(rate * 3000))) {
+        return res.status(400).json({ message: "Enter a non-negative rate with up to two decimal places." });
+    }
+    await Market.findOneAndUpdate({}, { $set: { loanRate: rate } }, { upsert: true, runValidators: true });
+    emitToAll("loanRateChanged", { loanRate: rate });
+    res.json({ loanRate: rate });
+}
+
 export const setMarketStatus = async (req, res) => {
     try {
         const { isOpen } = req.body;
@@ -353,16 +327,7 @@ export const setMarketStatus = async (req, res) => {
             return res.status(400).json({ message: "isOpen must be a boolean value" });
         }
 
-        // Find existing market status or create new one
-        let market = await Market.findOne({}).lean();
-
-        if (market) {
-            market = await Market.findOneAndUpdate({}, { isOpen }, { new: true });
-        } else {
-            // Create new market status if none exists
-            market = new Market({ isOpen });
-            await market.save();
-        }
+        const market = await changeMarketStatus(isOpen);
 
         // Emit real-time market status update to all connected clients
         emitToAll("marketStatusChanged", {
@@ -383,12 +348,18 @@ export const setMarketStatus = async (req, res) => {
 
 export const getAnalytics = async (req, res) => {
     try {
+        await settleDueLoans();
         // === USER ANALYTICS ===
         const totalUsers = await User.countDocuments({ role: { $ne: "admin" } });
 
         // User balances and portfolio analytics
         const users = await User.find({ role: { $ne: "admin" } }).lean();
         const totalCashBalance = users.reduce((sum, user) => sum + (user.balance || 0), 0);
+        const outstanding = users.flatMap(user => user.loan ? [user.loan] : []);
+        const overdue = outstanding.filter(loan => loan.status === "overdue");
+        const repaid = users.flatMap(user => user.loanHistory ?? []);
+        const sumLoans = (loans, value) => cents(loans.reduce((sum, loan) => sum + value(loan), 0));
+        const totalDebt = sumLoans(outstanding, loan => loan.repayment);
         const usersWithPortfolio = users.filter(user => user.portfolio && user.portfolio.length > 0).length;
 
         // === STOCK ANALYTICS ===
@@ -429,16 +400,19 @@ export const getAnalytics = async (req, res) => {
         let totalInvestedUsers = 0;
         let mostHeldStock = { ticker: 'N/A', count: 0 };
         const stockHoldings = {};
+        const sharesByTicker = new Map();
+        const listings = new Map(stocks.map(stock => [stock.ticker, stock]));
 
         for (const user of users) {
             if (user.portfolio && user.portfolio.length > 0) {
                 totalInvestedUsers++;
 
                 for (const holding of user.portfolio) {
-                    const stock = stocks.find(s => s.ticker === holding.ticker);
+                    const stock = listings.get(holding.ticker);
                     if (stock) {
                         const currentValue = stock.price * holding.amount;
                         totalPortfolioValue += currentValue;
+                        sharesByTicker.set(holding.ticker, (sharesByTicker.get(holding.ticker) ?? 0) + holding.amount);
 
                         // Track stock popularity
                         stockHoldings[holding.ticker] = (stockHoldings[holding.ticker] || 0) + 1;
@@ -480,6 +454,7 @@ export const getAnalytics = async (req, res) => {
             .sort((a, b) => b.changePercent - a.changePercent)
             .slice(0, 5);
 
+        const totalNetWorth = cents(totalCashBalance + totalPortfolioValue - totalDebt);
         // Compile comprehensive analytics response
         const analytics = {
             overview: {
@@ -489,8 +464,20 @@ export const getAnalytics = async (req, res) => {
                 totalTradeVolume,
                 totalCashBalance,
                 totalPortfolioValue,
+                totalDebt,
+                totalNetWorth,
                 totalAssets: totalCashBalance + totalPortfolioValue,
                 marketOpen: isMarketOpen
+            },
+            loanMetrics: {
+                rate: marketStatus?.loanRate ?? DEFAULT_LOAN_RATE,
+                outstanding: outstanding.length,
+                overdue: overdue.length,
+                repaid: repaid.length,
+                principal: sumLoans(outstanding, loan => loan.principal),
+                interestDue: sumLoans(outstanding, loan => loan.repayment - loan.principal),
+                overdueDebt: sumLoans(overdue, loan => loan.repayment),
+                interestCollected: sumLoans(repaid, loan => loan.repayment - loan.principal),
             },
             userMetrics: {
                 totalUsers,
@@ -506,6 +493,7 @@ export const getAnalytics = async (req, res) => {
                 averageTradeSize: parseFloat(averageTradeSize.toFixed(2))
             },
             stockMetrics: {
+                sharesByTicker: Object.fromEntries(sharesByTicker),
                 totalStocks,
                 stocksWithPriceIncrease,
                 stocksWithPriceDecrease,
@@ -529,7 +517,7 @@ export const getAnalytics = async (req, res) => {
             },
             systemHealth: {
                 marketOpen: isMarketOpen,
-                totalSystemValue: totalCashBalance + totalPortfolioValue,
+                totalSystemValue: totalNetWorth,
                 activeUsersPercentage: parseFloat(tradingActivityRate.toFixed(2)),
             }
         };

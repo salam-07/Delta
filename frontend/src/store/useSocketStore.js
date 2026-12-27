@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import { io } from "socket.io-client";
+import { useMarketStore } from "./useMarketStore.js";
+import { axiosInstance } from "../lib/axios.js";
 import toast from "react-hot-toast";
 
-const BASE_URL = import.meta.env.MODE === "development" ? "http://localhost:5001" : "/";
+const BASE_URL = new URL(axiosInstance.defaults.baseURL, window.location.origin).origin;
 
 export const useSocketStore = create((set, get) => ({
     socket: null,
@@ -11,13 +13,19 @@ export const useSocketStore = create((set, get) => ({
 
     // Connect to socket
     connectSocket: (userId) => {
-        if (!userId || get().socket?.connected) return;
+        if (!userId || get().socket) return;
 
         const socket = io(BASE_URL, {
             query: { userId }
         });
 
+        let connectedOnce = false;
         socket.on("connect", () => {
+            if (connectedOnce) {
+                useMarketStore.getState().fetchAllStocks();
+                useMarketStore.getState().fetchMarketStatus();
+            }
+            connectedOnce = true;
             console.log("Connected to server");
             set({ isConnected: true });
         });
@@ -32,30 +40,15 @@ export const useSocketStore = create((set, get) => ({
             set({ onlineUsers: userIds });
         });
 
-        // Listen for stock price updates
-        socket.on("stockPriceUpdated", (stockData) => {
-            // Use dynamic import to avoid circular dependency
-            import("./useMarketStore.js").then(({ useMarketStore }) => {
-                const { stocks } = useMarketStore.getState();
-
-                const updatedStocks = stocks.map(stock =>
-                    stock._id === stockData.stockId ? { ...stock, price: stockData.price } : stock
-                );
-
-                useMarketStore.getState().updateStocks(updatedStocks);
-            });
-
-            toast.success(`${stockData.ticker} price updated to $${stockData.price}`, {
-                duration: 3000,
-            });
+        socket.on("stockPricesUpdated", quotes => useMarketStore.getState().applyQuotes(quotes));
+        socket.on("listingsChanged", () => useMarketStore.getState().fetchAllStocks());
+        socket.on("developmentsChanged", () => {
+            if (window.location.pathname.startsWith("/user")) useMarketStore.getState().fetchAllDev();
         });
+        socket.on("loanRateChanged", ({ loanRate }) => useMarketStore.setState({ loanRate }));
 
-        // Listen for market status changes
         socket.on("marketStatusChanged", (data) => {
-            import("./useMarketStore.js").then(({ useMarketStore }) => {
-                useMarketStore.getState().updateMarketStatus(data.isOpen);
-            });
-
+            useMarketStore.getState().updateMarketStatus(data.isOpen);
             toast.success(data.message, {
                 duration: 4000,
             });
@@ -67,26 +60,10 @@ export const useSocketStore = create((set, get) => ({
     // Disconnect socket
     disconnectSocket: () => {
         const socket = get().socket;
-        if (socket?.connected) {
+        if (socket) {
             socket.disconnect();
         }
         set({ socket: null, isConnected: false, onlineUsers: [] });
-    },
-
-    // Emit stock price update (admin only)
-    emitStockPriceUpdate: (stockData) => {
-        const socket = get().socket;
-        if (socket?.connected) {
-            socket.emit("stockPriceUpdate", stockData);
-        }
-    },
-
-    // Emit market status change (admin only)
-    emitMarketStatusChange: (data) => {
-        const socket = get().socket;
-        if (socket?.connected) {
-            socket.emit("marketStatusChange", data);
-        }
     },
 
     // Get online users count

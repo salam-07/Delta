@@ -1,15 +1,17 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
+import { Link } from "react-router-dom";
 import { ChartLine } from 'lucide-react';
 import UserLayout from '../../layouts/UserLayout';
 import { useMarketStore } from '../../store/useMarketStore';
 import { useTradeStore } from '../../store/useTradeStore';
-import PriceChart from '../../components/PriceChart';
 import { Panel, PanelHeader } from '../../components/ui/Panel';
 import { Button } from '../../components/ui/Button';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Change, Readout, ReadoutStrip } from '../../components/ui/Readout';
-import { EmptyState } from '../../components/ui/Feedback';
+import { EmptyState, LoadingPanel } from '../../components/ui/Feedback';
 import { count, money, priceChange, signedMoney } from '../../lib/format';
+
+const PriceChart = lazy(() => import("../../components/PriceChart"));
 
 /**
  * The order ticket. One instrument at a time: its quote at the top, the ticket
@@ -25,17 +27,11 @@ const UserTrade = () => {
     const [tradeType, setTradeType] = useState('buy');
     const [companyInfo, setCompanyInfo] = useState('');
 
-    const { stocks, fetchAllStocks, fetchStockHistory, fetchStockCompanyInfo, isStocksLoading } = useMarketStore();
-    const { balance, portfolio, buyStock, sellStock, checkBalance, viewPortfolio, isTrading } = useTradeStore();
-
-    useEffect(() => {
-        fetchAllStocks();
-        checkBalance();
-        viewPortfolio();
-    }, [fetchAllStocks, checkBalance, viewPortfolio]);
+    const { stocks, marketOpen, fetchStockCompanyInfo, isStocksLoading } = useMarketStore();
+    const { balance, portfolio, buyStock, sellStock, loan, terms, accountError, isTrading } = useTradeStore();
 
     /**
-     * History and company info are fetched only when the instrument changes.
+     * Company info is fetched only when the instrument changes.
      * Keying this on `stocks` refetched both on every socket price tick.
      */
     useEffect(() => {
@@ -45,7 +41,6 @@ const UserTrade = () => {
         }
         setTradeType('buy');
         setTradeAmount(1);
-        fetchStockHistory(selectedStockId);
 
         let active = true;
         fetchStockCompanyInfo(selectedStockId).then((data) => {
@@ -54,7 +49,7 @@ const UserTrade = () => {
         return () => {
             active = false;
         };
-    }, [selectedStockId, fetchStockHistory, fetchStockCompanyInfo]);
+    }, [selectedStockId, fetchStockCompanyInfo]);
 
     // Derived from the live list, so the quote stays current without an effect.
     const selectedStock = stocks.find((s) => s._id === selectedStockId) ?? null;
@@ -72,16 +67,16 @@ const UserTrade = () => {
 
     const insufficientCash = tradeType === 'buy' && tradeAmount > 0 && balance < tradeValue;
     const insufficientShares = tradeType === 'sell' && tradeAmount > stockHoldings;
-    const blockedReason = insufficientCash
-        ? 'Not enough cash for this order.'
-        : insufficientShares
-            ? `You hold ${count(stockHoldings)} ${stockHoldings === 1 ? 'share' : 'shares'} of ${selectedStock?.ticker}.`
-            : null;
+    const blockedReason = !marketOpen ? "Trading is closed."
+        : !terms || accountError ? "Waiting for account data."
+        : insufficientCash ? 'Not enough cash for this order.'
+        : insufficientShares ? `You hold ${count(stockHoldings)} ${stockHoldings === 1 ? 'share' : 'shares'} of ${selectedStock?.ticker}.`
+        : null;
 
     const handleTrade = async () => {
         if (!selectedStock || !(tradeAmount > 0) || blockedReason) return;
-        await (tradeType === 'buy' ? buyStock : sellStock)(selectedStock.ticker, tradeAmount);
-        setTradeAmount(1);
+        const trade = await (tradeType === 'buy' ? buyStock : sellStock)(selectedStock.ticker, tradeAmount);
+        if (trade) setTradeAmount(1);
     };
 
     return (
@@ -251,7 +246,10 @@ const UserTrade = () => {
                                     </Button>
                                     {blockedReason ? (
                                         <p role="alert" className="mt-2 font-term text-xs text-signal-down">
-                                            {blockedReason}
+                                            {blockedReason}{" "}
+                                            {insufficientCash && !loan && terms && marketOpen && (
+                                                <Link className="text-phosphor underline" to="/user/loans">Review quick loan</Link>
+                                            )}
                                         </p>
                                     ) : null}
                                 </div>
@@ -262,7 +260,9 @@ const UserTrade = () => {
                             <Panel>
                                 <PanelHeader label="Price record" />
                                 <div className="px-2 py-4">
-                                    <PriceChart stockId={selectedStockId} height={300} />
+                                    <Suspense fallback={<LoadingPanel label="Loading chart" />}>
+                                        <PriceChart key={selectedStockId} stockId={selectedStockId} height={300} />
+                                    </Suspense>
                                 </div>
                             </Panel>
 

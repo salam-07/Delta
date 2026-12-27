@@ -20,14 +20,14 @@ const AppSidebar = ({ items, accountName, roleLabel, footnote, sidebarOpen, setS
         <>
             {sidebarOpen ? (
                 <div
-                    className="fixed bottom-0 left-0 right-0 top-10 z-30 bg-ink/80 lg:hidden"
+                    className="fixed bottom-0 left-0 right-0 top-12 md:top-10 z-30 bg-ink/80 lg:hidden"
                     onClick={() => setSidebarOpen(false)}
                     aria-hidden="true"
                 />
             ) : null}
 
             <div
-                className={`fixed bottom-0 left-0 top-10 z-30 flex w-60 flex-col border-r border-phosphor/20 bg-ink-panel
+                className={`fixed bottom-0 left-0 top-12 md:top-10 z-30 flex w-60 flex-col border-r border-phosphor/20 bg-ink-panel
                     transition-transform duration-200 ease-out lg:static lg:translate-x-0
                     ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
             >

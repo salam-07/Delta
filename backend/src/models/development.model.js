@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { SPEEDS } from "../lib/pricePath.js";
 
 // create the database collection (table) for a development
 const developmentSchema = new mongoose.Schema(
@@ -15,6 +16,9 @@ const developmentSchema = new mongoose.Schema(
             type: Boolean,
             default: false
         },
+        publishedAt: Date,
+        // Edits made after publication only affect a future publication.
+        publishedTargets: { type: Array, default: undefined, select: false },
         stockPriceChanges: [
             {
                 stockId: {
@@ -26,10 +30,11 @@ const developmentSchema = new mongoose.Schema(
                     type: String,
                     required: true
                 },
+                speed: { type: String, enum: Object.keys(SPEEDS), default: "normal" },
                 newPrice: {
                     type: Number,
                     required: true,
-                    min: 0
+                    min: 0.01
                 }
             }
         ]

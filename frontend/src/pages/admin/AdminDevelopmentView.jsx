@@ -1,3 +1,4 @@
+import { speedLabel } from "../../lib/priceSpeeds";
 import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -82,9 +83,9 @@ const AdminDevelopmentView = () => {
                     <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
                         <p className="max-w-md font-term text-xs leading-relaxed text-phosphor-mid">
                             {dev.posted
-                                ? "This is on the wire and readable by every participant. Withdrawing it hides it again; the prices it set stay where they are."
+                                ? "Withdrawing hides the development and stops its remaining price moves at the current prices."
                                 : moves.length > 0
-                                    ? "Participants cannot read this yet. Publishing puts it on the wire and applies the prices below at once."
+                                    ? "Participants cannot read this yet. Publishing starts the moves below. Each price updates every second."
                                     : "Participants cannot read this yet. Publishing puts it on the wire."}
                         </p>
                         <Button
@@ -100,7 +101,7 @@ const AdminDevelopmentView = () => {
 
                 {moves.length > 0 ? (
                     <Panel>
-                        <PanelHeader label={dev.posted ? "Prices this set" : "Prices this will set"} />
+                        <PanelHeader label="Price targets" />
                         <ul>
                             {moves.map((move) => (
                                 <li
@@ -111,7 +112,7 @@ const AdminDevelopmentView = () => {
                                         {move.ticker}
                                     </span>
                                     <span className="font-term text-sm text-phosphor-bright">
-                                        {money(move.newPrice)}
+                                        {money(move.newPrice)} · {speedLabel(move.speed)}
                                     </span>
                                 </li>
                             ))}

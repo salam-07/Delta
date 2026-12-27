@@ -1,6 +1,6 @@
-import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { PieChart, RefreshCw } from "lucide-react";
+import LoanClock from "../../components/user/LoanClock";
 import UserLayout from "../../layouts/UserLayout";
 import { useTradeStore } from "../../store/useTradeStore";
 import { useMarketStore } from "../../store/useMarketStore";
@@ -21,28 +21,21 @@ const UserPortfolio = () => {
     const {
         portfolio,
         balance,
-        viewPortfolio,
-        checkBalance,
-        getTotalAssets,
+        refreshAccount,
+        debt,
+        loan,
+        terms,
+        getNetWorth,
         getPortfolioValue,
         getProfitLoss,
         getProfitLossPercentage,
-        isLoadingPortfolio,
-        isLoadingBalance,
     } = useTradeStore();
 
-    const { stocks, fetchAllStocks } = useMarketStore();
-
-    useEffect(() => {
-        viewPortfolio();
-        checkBalance();
-        fetchAllStocks();
-    }, [viewPortfolio, checkBalance, fetchAllStocks]);
-
-    const isLoading = isLoadingPortfolio || isLoadingBalance;
+    const { stocks, fetchAllStocks, isStocksLoading } = useMarketStore();
+    const isLoading = !terms || isStocksLoading;
 
     const portfolioValue = getPortfolioValue();
-    const totalAssets = getTotalAssets();
+    const netWorth = getNetWorth();
     const profitLoss = getProfitLoss();
     const profitLossPercentage = getProfitLossPercentage();
 
@@ -68,8 +61,7 @@ const UserPortfolio = () => {
     };
 
     const handleRefresh = () => {
-        viewPortfolio();
-        checkBalance();
+        refreshAccount();
         fetchAllStocks();
     };
 
@@ -88,8 +80,8 @@ const UserPortfolio = () => {
                     <ReadoutStrip cols={4}>
                         <Readout
                             label="Net worth"
-                            value={isLoading ? <SkeletonValue className="w-28" /> : money(totalAssets)}
-                            note="Cash and holdings"
+                            value={isLoading ? <SkeletonValue className="w-28" /> : money(netWorth)}
+                            note="Assets minus debt"
                             tone="accent"
                             size="lg"
                         />
@@ -122,6 +114,24 @@ const UserPortfolio = () => {
                 </Panel>
 
                 <Panel>
+                    <PanelHeader label="Loans">
+                        <Button as={Link} to="/user/loans" size="sm">{loan ? "View loan" : "Quick loan"}</Button>
+                    </PanelHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 font-term text-xs text-phosphor-mid">
+                        <span>Outstanding debt <strong className="ml-2 text-base text-phosphor-bright">{terms ? money(debt) : "—"}</strong></span>
+                        {loan ? (
+                            <>
+                                <span>{money(loan.principal)} borrowed + {money(debt - loan.principal)} interest</span>
+                                <span className="text-phosphor-bright">
+                                    {loan.status === "overdue" ? "Overdue" : "Due in"} <LoanClock loan={loan} />
+                                    {balance < debt && <span className="text-signal-down"> · {money(debt - balance)} short</span>}
+                                </span>
+                            </>
+                        ) : terms && <span>No outstanding loan</span>}
+                    </div>
+                </Panel>
+
+                <Panel>
                     <PanelHeader label="Holdings">
                         <span className="font-term text-[11px] text-phosphor-mid">
                             {count(portfolio.length)} {portfolio.length === 1 ? "position" : "positions"}
@@ -134,7 +144,7 @@ const UserPortfolio = () => {
                         <EmptyState
                             icon={PieChart}
                             label="No holdings yet"
-                            description="You hold cash only. Buy a stock on the market board and it appears here with its live value."
+                            description="Stocks you own appear here at their live value."
                             action={
                                 <Button as={Link} to="/user/trade" variant="primary">
                                     Place an order
@@ -251,7 +261,7 @@ const UserPortfolio = () => {
                 <p className="font-term text-[11px] leading-relaxed text-phosphor-mid">
                     Cost is the price paid per share. P&amp;L compares it against the live market price and is
                     unrealised until the position is sold. {signedMoney(profitLoss)} is your return across the whole
-                    account, cash included.
+                    account after subtracting debt.
                 </p>
             </div>
         </UserLayout>

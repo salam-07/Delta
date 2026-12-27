@@ -2,27 +2,48 @@ import { create } from "zustand";
 import toast from "react-hot-toast";
 import { axiosInstance } from "../lib/axios";
 
+function mergeQuotes(stocks, latest) {
+    return stocks.map(stock => {
+        const quote = latest.get(stock._id);
+        if (!quote || quote.priceAt <= (stock.priceAt ?? 0)) return stock;
+        return { ...stock, price: quote.price, priceAt: quote.priceAt, tick: Math.sign(quote.price - stock.price) };
+    });
+}
+
 export const useMarketStore = create((set, get) => ({
     marketOpen: false,
+    loanRate: null,
+
+    setLoanRate: async (rate) => {
+        try {
+            const { data } = await axiosInstance.put("/admin/loan-rate", { rate });
+            set({ loanRate: data.loanRate });
+            toast.success(`New loans now use ${data.loanRate}% interest.`);
+            return true;
+        } catch (error) {
+            toast.error(error.response?.data?.message || "Could not update the loan rate.");
+            return false;
+        }
+    },
     isMarketStatusLoading: false,
 
     stocks: [],
-    stock: null,
     isStocksLoading: false,
-    isStockLoading: false,
 
     devs: [],
     dev: null,
     isDevsLoading: false,
     isDevLoading: false,
 
-    history: [],
-    isHistoryLoading: false,
-    historyError: null,
-
-    // Helper methods for Socket.IO updates
-    updateStocks: (updatedStocks) => {
-        set({ stocks: updatedStocks });
+    // One state change per batch. A late HTTP snapshot must never roll back
+    // a tick that arrived while the request was in flight.
+    latestQuotes: new Map(),
+    applyQuotes: quotes => {
+        const latest = get().latestQuotes;
+        for (const quote of quotes) {
+            if ((latest.get(quote.stockId)?.priceAt ?? 0) < quote.priceAt) latest.set(quote.stockId, quote);
+        }
+        set({ stocks: mergeQuotes(get().stocks, latest) });
     },
 
     updateMarketStatus: (isOpen) => {
@@ -34,7 +55,7 @@ export const useMarketStore = create((set, get) => ({
         set({ isMarketStatusLoading: true });
         try {
             const res = await axiosInstance.get("/market/status");
-            set({ marketOpen: res.data.isOpen });
+            set({ marketOpen: res.data.isOpen, loanRate: res.data.loanRate });
         } catch (error) {
             toast.error("Failed to fetch market status");
             console.error("Error fetching market status:", error);
@@ -70,43 +91,12 @@ export const useMarketStore = create((set, get) => ({
         set({ isStocksLoading: true });
         try {
             const res = await axiosInstance.get("/market/viewstocks");
-            set({ stocks: res.data });
+            set({ stocks: mergeQuotes(res.data, get().latestQuotes) });
         } catch (error) {
             toast.error(error.response?.data?.message || "Failed to fetch stocks");
             console.error("Error fetching stocks:", error);
         } finally {
             set({ isStocksLoading: false });
-        }
-    },
-
-    fetchStock: async (stockId) => {
-        set({ isStockLoading: true });
-        try {
-            const res = await axiosInstance.get(`/market/viewstock/${stockId}`);
-            set({ stock: res.data });
-        } catch (error) {
-            toast.error(error.response?.data?.message || "Failed to fetch stock");
-            console.error("Error fetching stock:", error);
-        } finally {
-            set({ isStockLoading: false });
-        }
-    },
-
-    // The chart states this failure inline, with a retry, so there is no toast:
-    // a toast that vanishes leaves an empty chart with no explanation behind it.
-    fetchStockHistory: async (stockId) => {
-        set({ isHistoryLoading: true, historyError: null });
-        try {
-            const res = await axiosInstance.get(`/market/history/${stockId}`);
-            set({ history: res.data });
-        } catch (error) {
-            set({
-                history: [],
-                historyError: error.response?.data?.message || "Could not load price history.",
-            });
-            console.error("Error fetching history:", error);
-        } finally {
-            set({ isHistoryLoading: false });
         }
     },
 

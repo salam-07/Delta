@@ -31,16 +31,19 @@ export const Lamp = ({ on, className = "" }) => (
     />
 );
 
-export const EmptyState = ({ label, description, icon: Icon = CircleSlash, action, className = "" }) => (
-    <div className={`hatch flex flex-col items-center justify-center px-6 py-14 text-center ${className}`}>
-        <Icon className="size-6 text-phosphor-dim" aria-hidden="true" strokeWidth={1.5} />
-        <p className="mt-4 font-term text-[11px] uppercase tracking-label text-phosphor-mid">{label}</p>
-        {description ? (
-            <p className="mt-2 max-w-sm font-term text-xs leading-relaxed text-phosphor-mid">{description}</p>
-        ) : null}
-        {action ? <div className="mt-5">{action}</div> : null}
-    </div>
-);
+export const EmptyState = ({ label, description, icon = CircleSlash, action, className = "" }) => {
+    const Icon = icon;
+    return (
+        <div className={`hatch flex flex-col items-center justify-center px-6 py-14 text-center ${className}`}>
+            <Icon className="size-6 text-phosphor-dim" aria-hidden="true" strokeWidth={1.5} />
+            <p className="mt-4 font-term text-[11px] uppercase tracking-label text-phosphor-mid">{label}</p>
+            {description ? (
+                <p className="mt-2 max-w-sm font-term text-xs leading-relaxed text-phosphor-mid">{description}</p>
+            ) : null}
+            {action ? <div className="mt-5">{action}</div> : null}
+        </div>
+    );
+};
 
 /**
  * Loading placeholders shaped like the rows they replace, so the panel does not

@@ -13,6 +13,8 @@ const historySchema = new mongoose.Schema({
     { timestamps: true }
 );
 
+historySchema.index({ stockId: 1, createdAt: 1 });
+
 const History = mongoose.model("History", historySchema);
 
 export default History;

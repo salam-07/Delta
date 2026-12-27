@@ -1,5 +1,19 @@
 import mongoose from "mongoose";
 
+const loanSchema = new mongoose.Schema({
+    principal: { type: Number, required: true },
+    rate: { type: Number, required: true },
+    repayment: { type: Number, required: true },
+    termMs: { type: Number, required: true },
+    dueAtMarketMs: { type: Number, required: true },
+    borrowedAt: { type: Date, required: true },
+    status: { type: String, enum: ["active", "repaid", "overdue"], required: true },
+    nextCheckMs: Number,
+    doublings: { type: Number, default: 0 },
+    settledAt: Date,
+    automatic: Boolean,
+});
+
 // create the database collection (table) for a user
 const userSchema = new mongoose.Schema(
     {
@@ -25,6 +39,8 @@ const userSchema = new mongoose.Schema(
             type: Number,
             default: "3000"
         },
+        loan: loanSchema,
+        loanHistory: [loanSchema],
         portfolio: [{
             ticker: {
                 type: String,
@@ -43,6 +59,8 @@ const userSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+userSchema.index({ "loan.nextCheckMs": 1 }, { sparse: true });
 
 const User = new mongoose.model("User", userSchema);
 export default User;

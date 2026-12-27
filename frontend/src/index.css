@@ -46,6 +46,18 @@ html {
 	}
 }
 
+/* A short pulse on each new quote, independent of the change since open. */
+.quote-rise { --tick-color: #5bff8f; }
+.quote-fall { --tick-color: #ff4136; }
+.quote-rise, .quote-fall { animation: quote-tick 480ms steps(1, end); }
+@keyframes quote-tick {
+    0% { background: var(--tick-color); color: #050a07; }
+    100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .quote-rise, .quote-fall { animation: none; color: var(--tick-color); }
+}
+
 @keyframes marquee-right {
 	0% {
 		transform: translateX(-100%);

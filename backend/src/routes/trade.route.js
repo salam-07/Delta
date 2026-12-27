@@ -4,23 +4,23 @@ import express from "express";
 import {
     buy,
     sell,
-    checkBalance,
-    viewPortfolio,
     viewHistory,
     viewPortfolioStock
 } from "../controllers/trade.controller.js";
-// admin only route checking
+import { account, borrow, repay } from "../controllers/loan.controller.js";
+import { loadAccount } from "../lib/loans.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 
-// create a new stock
-router.post("/buy", protectRoute, buy);
-router.post("/sell", protectRoute, sell);
+router.use(protectRoute, loadAccount);
+router.post("/buy", buy);
+router.post("/sell", sell);
+router.get(["/account", "/balance", "/portfolio"], account);
+router.post("/loans", borrow);
+router.post("/loans/:id/repay", repay);
 
-router.get("/balance", protectRoute, checkBalance);
-router.get("/portfolio", protectRoute, viewPortfolio);
-router.get("/history", protectRoute, viewHistory);
-router.get("/view-portfolio-stock/:id", protectRoute, viewPortfolioStock);
+router.get("/history", viewHistory);
+router.get("/view-portfolio-stock/:id", viewPortfolioStock);
 
 export default router;

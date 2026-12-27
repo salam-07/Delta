@@ -21,6 +21,7 @@ import AdminTrades from "./pages/admin/AdminTrades";
 import AdminUsers from "./pages/admin/AdminUsers";
 import AdminDisplay from "./pages/admin/AdminDisplay";
 
+import UserLoans from "./pages/user/UserLoans";
 import UserHome from "./pages/user/UserHome";
 import UserPortfolio from "./pages/user/UserPortfolio";
 import UserTrade from "./pages/user/UserTrade";
@@ -122,6 +123,7 @@ const App = () => {
 
           <Route path="/user" element={user ? <UserHome /> : <Navigate to="/" />} />
           <Route path="/user/portfolio" element={user ? <UserPortfolio /> : <Navigate to="/" />} />
+          <Route path="/user/loans" element={user ? <UserLoans /> : <Navigate to="/" />} />
           <Route path="/user/trade" element={user ? <UserTrade /> : <Navigate to="/" />} />
           <Route path="/user/developments" element={user ? <UserDevelopments /> : <Navigate to="/" />} />
           <Route path="/user/developments/:devId" element={user ? <UserDevelopmentView /> : <Navigate to="/" />} />

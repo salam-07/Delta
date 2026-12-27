@@ -1,3 +1,5 @@
+import { money } from "../lib/format.js";
+import { holdingsValue, netWorth } from "../lib/valuation.js";
 import { create } from "zustand";
 import toast from "react-hot-toast";
 import { axiosInstance } from "../lib/axios.js";
@@ -13,16 +15,20 @@ import { playTradeSuccessSound } from "../lib/audio.js";
  */
 const STARTING_CASH = 3000;
 
+const emptyAccount = {
+    balance: 0, portfolio: [], loan: null, loanHistory: [], debt: 0, terms: null,
+    revision: -1, accountError: false, isUpdatingLoan: false,
+};
+
+let session = 0;
+
 export const useTradeStore = create((set, get) => ({
     // State
-    balance: 0,
-    portfolio: [],
+    ...emptyAccount,
     tradeHistory: [],
     portfolioStock: null,
 
     // Loading states
-    isLoadingBalance: false,
-    isLoadingPortfolio: false,
     isLoadingHistory: false,
     isLoadingPortfolioStock: false,
     isTrading: false, // For buy/sell operations
@@ -41,16 +47,15 @@ export const useTradeStore = create((set, get) => ({
             // Play success sound effect
             playTradeSuccessSound();
 
-            // Refresh balance and portfolio after successful trade
-            get().checkBalance();
-            get().viewPortfolio();
+            await get().refreshAccount();
 
             return res.data;
         } catch (error) {
             const errorMessage = error.response?.data?.message || "Failed to buy stock";
             toast.error(errorMessage);
             console.error("Error buying stock:", error);
-            throw error;
+            await get().refreshAccount();
+            return null;
         } finally {
             set({ isTrading: false });
         }
@@ -69,61 +74,73 @@ export const useTradeStore = create((set, get) => ({
             // Play success sound effect
             playTradeSuccessSound();
 
-            // Refresh balance and portfolio after successful trade
-            get().checkBalance();
-            get().viewPortfolio();
+            await get().refreshAccount();
 
             return res.data;
         } catch (error) {
             const errorMessage = error.response?.data?.message || "Failed to sell stock";
             toast.error(errorMessage);
             console.error("Error selling stock:", error);
-            throw error;
+            await get().refreshAccount();
+            return null;
         } finally {
             set({ isTrading: false });
         }
     },
 
-    // Balance Management
-    checkBalance: async () => {
-        set({ isLoadingBalance: true });
+    // Cash, holdings and debt must come from the same account revision.
+    applyAccount: (data, requestSession) => {
+        if (requestSession !== session || data.revision < get().revision) return;
+        const { marketOpen, loan, ...account } = data;
+        const previous = get().loan;
+        if (previous && !loan && account.loanHistory[0]?.automatic) {
+            toast.success("Loan repaid automatically.");
+        }
+        // Notify once per open-trading interval, even when the participant changes tabs.
+        if (loan) {
+            const period = Math.floor((loan.termMs - loan.remainingMs) / account.terms.reminderMs);
+            const last = previous?._id === loan._id ? previous.lastReminder : 0;
+            loan.lastReminder = Math.max(period, last);
+            if (period > last) {
+                const message = loan.status === "overdue"
+                    ? `Loan overdue. Repay ${money(loan.repayment)} before the next collection attempt.`
+                    : `Repay ${money(loan.repayment)} in ${Math.ceil(loan.remainingMs / 60000)} trading minutes.`;
+                toast(message, { duration: 10000, id: "loan-reminder" });
+            }
+        } else if (previous) {
+            toast.dismiss("loan-reminder");
+        }
+        set({
+            ...account, accountError: false,
+            loan: loan && { ...loan, syncedAt: Date.now(), running: marketOpen },
+        });
+        useMarketStore.setState({ marketOpen, loanRate: account.terms.rate });
+    },
+
+    refreshAccount: async () => {
+        const requestSession = session;
         try {
-            const res = await axiosInstance.get("/trade/balance");
-
-            // The response might be an array with one object, so handle both cases
-            const balanceData = Array.isArray(res.data) ? res.data[0] : res.data;
-            const balance = balanceData?.balance || 0;
-
-            set({ balance: Number(balance) });
-            return balance;
-        } catch (error) {
-            console.error("Error fetching balance:", error);
-            toast.error("Failed to fetch balance");
-            return 0;
-        } finally {
-            set({ isLoadingBalance: false });
+            const { data } = await axiosInstance.get("/trade/account");
+            get().applyAccount(data, requestSession);
+        } catch {
+            if (requestSession === session) set({ accountError: true });
         }
     },
 
-    // Portfolio Management
-    viewPortfolio: async () => {
-        set({ isLoadingPortfolio: true });
+    updateLoan: async (loanId, amount, rate) => {
+        if (get().isUpdatingLoan) return;
+        const requestSession = session;
+        set({ isUpdatingLoan: true });
         try {
-            const res = await axiosInstance.get("/trade/portfolio");
-
-            // The response might be an array with one object, so handle both cases
-            const portfolioData = Array.isArray(res.data) ? res.data[0] : res.data;
-            const portfolio = portfolioData?.portfolio || [];
-
-            set({ portfolio });
-            return portfolio;
+            const url = loanId ? `/trade/loans/${loanId}/repay` : "/trade/loans";
+            const { data } = await axiosInstance.post(url, loanId ? {} : { amount, rate });
+            get().applyAccount(data, requestSession);
+            toast.success(loanId ? "Loan repaid." : "Loan added to cash.");
         } catch (error) {
-            console.error("Error fetching portfolio:", error);
-            toast.error("Failed to fetch portfolio");
-            set({ portfolio: [] });
-            return [];
+            toast.error(error.response?.data?.message || "Unable to confirm. Check your loan status.");
+            await get().refreshAccount();
         } finally {
-            set({ isLoadingPortfolio: false });
+            set({ isUpdatingLoan: false });
         }
     },
 
@@ -167,18 +184,7 @@ export const useTradeStore = create((set, get) => ({
     },
 
     // Helper Methods
-    getPortfolioValue: () => {
-        const { portfolio } = get();
-        const { stocks } = useMarketStore.getState();
-
-        return portfolio.reduce((total, stock) => {
-            // Find current market price for this stock
-            const currentStock = stocks.find(s => s.ticker === stock.ticker);
-            const currentPrice = currentStock ? parseFloat(currentStock.price) : 0;
-            const stockValue = (stock.amount || 0) * currentPrice;
-            return total + stockValue;
-        }, 0);
-    },
+    getPortfolioValue: () => holdingsValue(get().portfolio, useMarketStore.getState().stocks),
 
     getStockInPortfolio: (ticker) => {
         const { portfolio } = get();
@@ -193,41 +199,16 @@ export const useTradeStore = create((set, get) => ({
         }, 0);
     },
 
-    getTotalAssets: () => {
-        const { balance } = get();
-        const portfolioValue = get().getPortfolioValue();
-        return balance + portfolioValue;
-    },
+    getNetWorth: () => netWorth(get(), get().getPortfolioValue()),
 
-    getProfitLoss: () => get().getTotalAssets() - STARTING_CASH,
+    getProfitLoss: () => get().getNetWorth() - STARTING_CASH,
 
     getProfitLossPercentage: () => (get().getProfitLoss() / STARTING_CASH) * 100,
 
     // Reset Methods
     resetTradeStore: () => {
-        set({
-            balance: 0,
-            portfolio: [],
-            tradeHistory: [],
-            portfolioStock: null,
-            isLoadingBalance: false,
-            isLoadingPortfolio: false,
-            isLoadingHistory: false,
-            isLoadingPortfolioStock: false,
-            isTrading: false
-        });
+        session++;
+        toast.dismiss("loan-reminder");
+        set({ ...emptyAccount, tradeHistory: [], portfolioStock: null, isTrading: false });
     },
-
-    // Initialize all data
-    initializeTradeData: async () => {
-        try {
-            await Promise.all([
-                get().checkBalance(),
-                get().viewPortfolio(),
-                get().viewHistory()
-            ]);
-        } catch (error) {
-            console.error("Error initializing trade data:", error);
-        }
-    }
 }));

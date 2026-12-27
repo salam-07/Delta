@@ -2,25 +2,25 @@
 // a price, a quantity, a balance, a timestamp — so it is formatted in one
 // place and rendered with tabular numerals (see `.delta-app` in index.css).
 
-const CURRENCY = {
+const CURRENCY = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-};
+});
 
 /** `$1,234.50` — prices, balances, totals. */
 export const money = (value) => {
     const n = Number(value);
     if (!Number.isFinite(n)) return "—";
-    return n.toLocaleString("en-US", CURRENCY);
+    return CURRENCY.format(n);
 };
 
 /** `$1,234.50` carrying an explicit sign. For gains and losses. */
 export const signedMoney = (value) => {
     const n = Number(value);
     if (!Number.isFinite(n)) return "—";
-    return `${n >= 0 ? "+" : "-"}${Math.abs(n).toLocaleString("en-US", CURRENCY)}`;
+    return `${n >= 0 ? "+" : "-"}${CURRENCY.format(Math.abs(n))}`;
 };
 
 /** `1,234` — share counts, trade counts, participant counts. */

@@ -1,3 +1,4 @@
+import { speedLabel } from "../../lib/priceSpeeds";
 import { Link } from "react-router-dom";
 import { ExternalLink, Newspaper, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useAdminStore } from "../../store/useAdminStore";
@@ -91,11 +92,11 @@ const AdminDevTable = ({
                                 {moves.length > 0 ? (
                                     <div className="panel-inset mt-3 px-3 py-2">
                                         <p className="font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                            {dev.posted ? "Prices set on publish" : "Will set on publish"}
+                                            {dev.posted ? "Published targets" : "Targets on publish"}
                                         </p>
                                         <p className="mt-1 font-term text-[11px] text-phosphor">
                                             {moves
-                                                .map((move) => `${move.ticker} → ${money(move.newPrice)}`)
+                                                .map((move) => `${move.ticker} → ${money(move.newPrice)} (${speedLabel(move.speed)})`)
                                                 .join("   ")}
                                         </p>
                                     </div>

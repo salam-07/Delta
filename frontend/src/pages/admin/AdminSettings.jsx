@@ -23,14 +23,24 @@ const RULES = [
         note: "Every new participant account starts here.",
     },
     {
+        label: "Quick loan",
+        value: "Up to $3,000",
+        note: "Set the rate in Overview. Collection starts after 15 trading minutes. Each failed retry doubles the interest.",
+    },
+    {
+        label: "Standings",
+        value: "Net worth",
+        note: "Cash plus live holdings minus unpaid principal and interest.",
+    },
+    {
         label: "Price floor",
         value: money(0.01),
         note: "A listing's price cannot be adjusted below this.",
     },
     {
         label: "Development targets",
-        value: "Applied on publish",
-        note: "A development's prices are set the moment it goes on the wire, not when it is drafted.",
+        value: "Start on publish",
+        note: "Prices move every second toward their targets. Each stock has its own speed.",
     },
 ];
 
@@ -93,7 +103,7 @@ const AdminSettings = () => {
                     </dl>
                     <footer className="border-t border-phosphor/20 bg-ink-raised px-4 py-3">
                         <p className="font-term text-[11px] leading-relaxed text-phosphor-mid">
-                            These are set in code. Changing one is a deployment, not a setting.
+                            The loan rate starts at 10%. Changes apply to new loans.
                         </p>
                     </footer>
                 </Panel>

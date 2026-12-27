@@ -1,3 +1,4 @@
+import { useTradeStore } from "./useTradeStore.js";
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios.js";
 import toast from "react-hot-toast";
@@ -56,6 +57,8 @@ export const useAuthStore = create((set) => ({
         try {
             const res = await axiosInstance.post("/auth/signup", data);
             set({ authUser: res.data, isAdmin: res.data?.role === "admin" });
+            const { useSocketStore } = await import("./useSocketStore.js");
+            useSocketStore.getState().connectSocket(res.data._id);
             toast.success("Account created");
             return true;
         } catch (error) {
@@ -91,6 +94,7 @@ export const useAuthStore = create((set) => ({
             await axiosInstance.post("/auth/logout");
             set({ authUser: null, isAdmin: false });
 
+            useTradeStore.getState().resetTradeStore();
             // Disconnect Socket.IO on logout
             const { useSocketStore } = await import("./useSocketStore.js");
             useSocketStore.getState().disconnectSocket();

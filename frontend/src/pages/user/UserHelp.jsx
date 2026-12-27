@@ -49,17 +49,31 @@ const FAQ = [
             <p>
                 Every participant is credited <strong className="text-phosphor">$3,000</strong> at signup. That figure
                 is also the basis for your return: the percentage on your Portfolio compares your current net worth —
-                cash plus holdings at live prices — against it.
+                cash plus holdings at live prices minus debt — against it.
             </p>
         ),
     },
     {
-        q: "Why did a price suddenly move?",
+        q: "How do loans affect the competition?",
+        a: (
+            <>
+                <p>Borrow up to $3,000 at any cash balance from Loans. You can have one loan at a time.
+                    Review the interest rate and total before confirming. Rate changes only affect new loans.</p>
+                <p>Repay early or keep the full amount in cash for automatic repayment after 15 trading minutes.
+                    You get a reminder every five minutes. The clock pauses when the market closes.</p>
+                <p>If you are short, the timer goes negative. You can keep trading and repay manually.
+                    We retry every 15 trading minutes. Each failed retry doubles the interest, leaving principal unchanged.</p>
+                <p>The highest net worth wins after subtracting unpaid principal and interest.</p>
+            </>
+        ),
+    },
+    {
+        q: "How do stock prices move?",
         a: (
             <p>
-                Prices move when an administrator publishes a development. A development can carry price changes for
-                one or more stocks, and they apply the moment it goes out on the wire. Read Developments to see what
-                moved and why; the price record on the Trade page shows the move itself.
+                Developments can move stock prices every second for up to two and a half minutes.
+                Changes on the board are measured from the opening price. On Trade, choose a chart range
+                to see how the price moved over that period.
             </p>
         ),
     },
@@ -84,7 +98,7 @@ const FAQ = [
                         paid, multiplied by the shares you hold. Unrealised until you sell.
                     </li>
                     <li>
-                        <strong className="text-phosphor">Return</strong> — your whole account, cash included, against
+                        <strong className="text-phosphor">Return</strong> — your net worth after debt, against
                         the $3,000 you started with.
                     </li>
                 </ul>

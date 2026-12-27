@@ -32,18 +32,6 @@ io.on("connection", (socket) => {
     // Emit updated online users list to all clients
     io.emit("getOnlineUsers", Object.keys(userSocketMap));
 
-    // Handle stock price updates (admin only)
-    socket.on("stockPriceUpdate", (data) => {
-        // Broadcast to all connected clients except sender
-        socket.broadcast.emit("stockPriceUpdated", data);
-    });
-
-    // Handle market status changes
-    socket.on("marketStatusChange", (data) => {
-        // Broadcast to all connected clients except sender
-        socket.broadcast.emit("marketStatusChanged", data);
-    });
-
     // Handle user disconnection
     socket.on("disconnect", () => {
         console.log("User disconnected:", socket.id);

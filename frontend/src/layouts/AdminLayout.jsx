@@ -32,7 +32,7 @@ const NAV_ITEMS = [
 const AdminLayout = ({ children, title = "Overview", actions = null }) => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const { authUser } = useAuthStore();
-    const { fetchMarketStatus } = useMarketStore();
+    const fetchMarketStatus = useMarketStore(state => state.fetchMarketStatus);
 
     useEffect(() => {
         fetchMarketStatus();

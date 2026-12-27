@@ -4,6 +4,7 @@ import express from "express";
 import {
     createStock,
     updatePrice,
+    showPriceMoves,
     deleteStock,
     newDevelopment,
     editDevelopment,
@@ -14,6 +15,7 @@ import {
     showUsers,
     showTradingHistory,
     setMarketStatus,
+    setLoanRate,
     getAnalytics
 } from "../controllers/admin.controller.js";
 
@@ -25,6 +27,7 @@ const router = express.Router();
 // stocks management routes
 router.post("/createstock", adminRoute, createStock);
 router.put("/updatestock/:id", adminRoute, updatePrice);
+router.get("/price-moves", adminRoute, showPriceMoves);
 router.delete("/deletestock/:id", adminRoute, deleteStock);
 
 //development management routes
@@ -41,6 +44,7 @@ router.get("/tradehistory", adminRoute, showTradingHistory);
 
 // market status management
 router.put("/marketstatus", adminRoute, setMarketStatus);
+router.put("/loan-rate", adminRoute, setLoanRate);
 
 // analytics
 router.get("/analytics", adminRoute, getAnalytics);

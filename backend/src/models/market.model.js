@@ -1,8 +1,12 @@
 import mongoose from "mongoose";
 
-// create the database collection (table) for a stock
+export const DEFAULT_LOAN_RATE = 10;
+
 const marketSchema = new mongoose.Schema(
     {
+        elapsedMs: { type: Number, default: 0 },
+        loanRate: { type: Number, min: 0, default: DEFAULT_LOAN_RATE },
+        openedAt: Date,
         isOpen: {
             type: Boolean,
             default: false

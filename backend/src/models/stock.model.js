@@ -18,6 +18,18 @@ const stockSchema = new mongoose.Schema(
             type: Number,
             required: true,
         },
+        priceAt: Number,
+        // Future prices are server-only. Ordinary stock queries never return them.
+        movement: {
+            type: new mongoose.Schema({
+                developmentId: mongoose.Schema.Types.ObjectId,
+                prices: [Number],
+                startedAt: Number,
+                nextAt: Number,
+                cursor: Number,
+            }),
+            select: false,
+        },
         companyInfo: {
             type: String,
             default: "",
@@ -25,6 +37,8 @@ const stockSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+stockSchema.index({ "movement.nextAt": 1 }, { sparse: true });
 
 const Stock = new mongoose.model("Stock", stockSchema);
 export default Stock;

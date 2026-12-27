@@ -70,7 +70,7 @@ export const useAdminStore = create((set) => ({
         set({ updatingStockId: stockId });
         try {
             await axiosInstance.put(`/admin/updatestock/${stockId}`, data);
-            refreshStocks();
+            if (!data.speed) refreshStocks();
             return true;
         } catch (error) {
             toast.error(message(error, "Failed to update price"));
@@ -129,17 +129,12 @@ export const useAdminStore = create((set) => ({
         }
     },
 
-    /**
-     * Publishing a development applies the price changes it carries, so the
-     * stock list is refreshed alongside the development list.
-     */
     postDev: async (devId, data) => {
         set({ postingDevId: devId });
         try {
             await axiosInstance.put(`/admin/postdev/${devId}`, data);
             toast.success(data?.status ? "Development published" : "Development withdrawn");
-            refreshDevs();
-            refreshStocks();
+            await refreshDevs();
             return true;
         } catch (error) {
             toast.error(message(error, "Failed to change publish state"));
