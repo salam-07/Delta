@@ -15,16 +15,13 @@ export const useSocketStore = create((set, get) => ({
     connectSocket: (userId) => {
         if (!userId || get().socket) return;
 
-        const socket = io(BASE_URL, {
-            query: { userId }
-        });
+        const socket = io(BASE_URL, { withCredentials: true });
 
         let connectedOnce = false;
         socket.on("connect", () => {
-            if (connectedOnce) {
-                useMarketStore.getState().fetchAllStocks();
-                useMarketStore.getState().fetchMarketStatus();
-            }
+            // A market can end between the initial page read and the handshake.
+            useMarketStore.getState().fetchMarketStatus();
+            if (connectedOnce) useMarketStore.getState().fetchAllStocks();
             connectedOnce = true;
             console.log("Connected to server");
             set({ isConnected: true });
@@ -46,6 +43,11 @@ export const useSocketStore = create((set, get) => ({
             if (window.location.pathname.startsWith("/user")) useMarketStore.getState().fetchAllDev();
         });
         socket.on("loanRateChanged", ({ loanRate }) => useMarketStore.setState({ loanRate }));
+
+        socket.on("marketEnded", ({ endedAt }) => {
+            useMarketStore.getState().updateMarketStatus(false, endedAt, true);
+            useMarketStore.getState().fetchAllStocks();
+        });
 
         socket.on("marketStatusChanged", (data) => {
             useMarketStore.getState().updateMarketStatus(data.isOpen);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, RefreshCw, Users } from "lucide-react";
 import { holdingsValue, netWorth } from "../../lib/valuation";
 import AdminLayout from "../../layouts/AdminLayout";
+import PerformanceDialog from "../../components/PerformanceDialog";
 import { useAdminStore } from "../../store/useAdminStore";
 import { useMarketStore } from "../../store/useMarketStore";
 import { useSocketStore } from "../../store/useSocketStore";
@@ -37,7 +38,8 @@ const COLUMNS = [
  */
 const AdminUsers = () => {
     const { users, isUsersLoading, getAllUsers } = useAdminStore();
-    const { stocks, fetchAllStocks, marketOpen } = useMarketStore();
+    const { stocks, fetchAllStocks, marketOpen, resultsReady } = useMarketStore();
+    const [selected, setSelected] = useState(null);
     const { onlineUsers } = useSocketStore();
 
     const [query, setQuery] = useState("");
@@ -49,9 +51,10 @@ const AdminUsers = () => {
     useEffect(() => {
         getAllUsers();
         fetchAllStocks();
+        if (resultsReady) return;
         const poll = setInterval(getAllUsers, 15000);
         return () => clearInterval(poll);
-    }, [getAllUsers, fetchAllStocks, marketOpen]);
+    }, [getAllUsers, fetchAllStocks, marketOpen, resultsReady]);
 
     // `onlineUsers` was missing from these dependencies, so presence froze at
     // whatever it happened to be when the roster first loaded. The empty-stocks
@@ -108,6 +111,10 @@ const AdminUsers = () => {
     const ariaSort = (key) => (sortBy !== key ? "none" : sortOrder === "asc" ? "ascending" : "descending");
 
     const SortIcon = sortOrder === "asc" ? ArrowUp : ArrowDown;
+    const cardAction = user => resultsReady && (
+        <Button size="sm" className="mt-2 max-lg:!h-11" aria-label={`Performance card for ${user.fullName}`}
+            onClick={() => setSelected(user._id)}>Performance card</Button>
+    );
 
     const online = roster.filter((user) => user.isOnline).length;
     const totalNetWorth = roster.reduce((sum, user) => sum + user.totalNetWorth, 0);
@@ -131,6 +138,7 @@ const AdminUsers = () => {
                 </Button>
             }
         >
+            {selected && <PerformanceDialog participantId={selected} onClose={() => setSelected(null)} />}
             <div className="space-y-6">
                 <Panel ticks>
                     <PanelHeader label="Roster" />
@@ -185,7 +193,7 @@ const AdminUsers = () => {
                             label={roster.length === 0 ? "No participants" : "Nothing matches"}
                             description={
                                 roster.length === 0
-                                    ? "Nobody has signed up yet. Participants appear here as they register."
+                                    ? resultsReady ? "The market ended without participants." : "Nobody has signed up yet. Participants appear here as they register."
                                     : "No participant matches this search and presence filter."
                             }
                             action={
@@ -256,6 +264,7 @@ const AdminUsers = () => {
                                                             {user.isOnline ? "Online" : "Offline"}
                                                         </span>
                                                     </span>
+                                                    {cardAction(user)}
                                                 </td>
                                                 <td className="max-w-[15rem] truncate px-4 py-3 font-term text-xs text-phosphor-mid">
                                                     {user.email}
@@ -318,6 +327,7 @@ const AdminUsers = () => {
                                                 <dd className="text-phosphor-bright">{count(user.holdingsCount)}</dd>
                                             </span>
                                         </dl>
+                                        {cardAction(user)}
                                     </li>
                                 ))}
                             </ul>

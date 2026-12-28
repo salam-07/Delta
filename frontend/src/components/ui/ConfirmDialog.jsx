@@ -17,17 +17,18 @@ export const ConfirmDialog = ({
     cancelLabel = "Cancel",
     variant = "danger",
     loading = false,
+    focusCancel = false,
     onConfirm,
     onCancel,
 }) => {
-    const confirmRef = useRef(null);
+    const initialFocus = useRef(null);
     const panelRef = useRef(null);
 
     useEffect(() => {
         if (!open) return;
 
         const previouslyFocused = document.activeElement;
-        confirmRef.current?.focus();
+        initialFocus.current?.focus();
 
         const onKeyDown = (e) => {
             if (e.key === "Escape") {
@@ -88,10 +89,10 @@ export const ConfirmDialog = ({
                     ) : null}
                 </div>
                 <div className="flex justify-end gap-2 border-t border-phosphor/20 px-5 py-3.5">
-                    <Button variant="ghost" onClick={onCancel} disabled={loading}>
+                    <Button ref={focusCancel ? initialFocus : null} variant="ghost" onClick={onCancel} disabled={loading}>
                         {cancelLabel}
                     </Button>
-                    <Button ref={confirmRef} variant={variant} onClick={onConfirm} loading={loading}>
+                    <Button ref={focusCancel ? null : initialFocus} variant={variant} onClick={onConfirm} loading={loading}>
                         {confirmLabel}
                     </Button>
                 </div>

@@ -1,30 +1,21 @@
-import { useEffect } from 'react';
-import UserLayout from '../../layouts/UserLayout';
-import UserStockTable from '../../components/user/UserStockTable';
-import UserDevTable from '../../components/user/UserDevTable';
-import { useMarketStore } from '../../store/useMarketStore';
+import UserLayout from "../../layouts/UserLayout";
+import UserStockTable from "../../components/user/UserStockTable";
+import { LatestDevelopment } from "../../components/user/UserDevTable";
+import { Refresh } from "../../components/user/ParticipantTools";
+import { useMarketStore } from "../../store/useMarketStore";
+import { useTradeStore } from "../../store/useTradeStore";
 
-const UserHome = () => {
-    const { fetchAllDev, devs, isDevsLoading } = useMarketStore();
-
-    useEffect(() => {
-        fetchAllDev();
-    }, [fetchAllDev]);
-
+export default function UserHome() {
+    const fetchStocks = useMarketStore(s => s.fetchAllStocks);
+    const fetchNews = useMarketStore(s => s.fetchAllDev);
+    const busy = useMarketStore(s => s.isStocksLoading || s.isDevsLoading);
+    const refresh = useTradeStore(s => s.refreshAccount);
     return (
-        <UserLayout title="Market">
-            <div className="space-y-6">
+        <UserLayout title="Market" actions={<Refresh busy={busy} onClick={() => { fetchStocks(); fetchNews(); refresh(); }} />}>
+            <div className="space-y-5">
+                <LatestDevelopment />
                 <UserStockTable />
-                <UserDevTable
-                    devs={devs}
-                    isLoading={isDevsLoading}
-                    onRefresh={fetchAllDev}
-                    showRefreshButton={false}
-                    title="Recent Developments"
-                />
             </div>
         </UserLayout>
     );
-};
-
-export default UserHome;
+}

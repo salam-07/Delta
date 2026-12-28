@@ -12,6 +12,9 @@ import { Panel } from "../../components/ui/Panel";
 import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/Field";
 import { Lamp } from "../../components/ui/Feedback";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import AdminStockTable from "../../components/admin/AdminStockTable";
+import { dateTime } from "../../lib/format";
 
 function MarketControl() {
     const { marketOpen, isMarketStatusLoading, toggleMarketStatus } = useMarketStore();
@@ -96,6 +99,11 @@ export default function AdminHome() {
     const { active, fetchMoves } = usePriceMoves(stocks);
     const [editing, setEditing] = useState(null);
     const [section, setSection] = useState("Stocks");
+    const { endedAt, resultsReady, finishMarket, isEnding } = useMarketStore();
+    const [confirmEnd, setConfirmEnd] = useState(false);
+    const cancelEnd = useCallback(() => {
+        if (!isEnding) setConfirmEnd(false);
+    }, [isEnding]);
 
     const loadBoard = useCallback(() => {
         fetchAllDevsAsAdmin();
@@ -124,14 +132,30 @@ export default function AdminHome() {
 
     const actions = (
         <>
-            <Button size="sm" icon variant="ghost" aria-label="Refresh overview" disabled={isDevsLoading || isStocksLoading}
+            <Button size="sm" icon variant="ghost" className="max-[380px]:!hidden" aria-label="Refresh overview" disabled={isDevsLoading || isStocksLoading}
                 onClick={() => { fetchMarketStatus(); fetchAllStocks(); loadBoard(); }}>
                 <RefreshCw className={`size-3.5 ${isDevsLoading || isStocksLoading ? "animate-spin" : ""}`} aria-hidden />
             </Button>
-            <Button as={Link} to="/admin/display" target="_blank" rel="noopener" size="sm">
-                <Presentation className="size-3.5" aria-hidden />Display
+            <Button as={Link} to="/admin/display" target="_blank" rel="noopener" size="sm" aria-label="Display" className="max-sm:!h-10">
+                <Presentation className="size-3.5" aria-hidden /><span className="hidden sm:inline">Display</span>
             </Button>
+            {!endedAt && <Button variant="danger" size="sm" className="max-sm:!h-10" onClick={() => setConfirmEnd(true)}>Market End</Button>}
         </>
+    );
+    if (endedAt) return (
+        <AdminLayout title="Overview" actions={actions}>
+            <div className="space-y-4">
+                <Panel ticks className="flex flex-wrap items-center justify-between gap-4 p-5">
+                    <div>
+                        <h2 className="text-lg text-phosphor-bright">Market ended</h2>
+                        <p className="mt-1 text-sm text-phosphor-mid">{dateTime(endedAt)}</p>
+                    </div>
+                    {resultsReady ? <Button as={Link} to="/admin/users" variant="primary">Participant cards</Button> :
+                        <Button loading={isEnding} onClick={finishMarket}>Retry saving results</Button>}
+                </Panel>
+                <AdminStockTable title="Final prices" showActions={false} showDeleteColumn={false} showRefreshButton={false} />
+            </div>
+        </AdminLayout>
     );
     const visibility = name => section === name ? "" : "max-md:hidden";
     return (
@@ -160,6 +184,10 @@ export default function AdminHome() {
                 </div>
             </div>
             {editing && <DevelopmentDialog development={editing} onClose={() => setEditing(null)} />}
+            <ConfirmDialog open={confirmEnd} focusCancel title="End the market permanently?"
+                description="Trading and signups will stop. Prices and final balances will freeze, and each participant will see their performance card. You can’t reopen the market."
+                confirmLabel="End market" loading={isEnding} onCancel={cancelEnd}
+                onConfirm={async () => { await finishMarket(); setConfirmEnd(false); }} />
         </AdminLayout>
     );
 }

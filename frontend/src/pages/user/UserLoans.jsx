@@ -3,27 +3,26 @@ import { Link } from "react-router-dom";
 import UserLayout from "../../layouts/UserLayout";
 import { useTradeStore } from "../../store/useTradeStore";
 import { useMarketStore } from "../../store/useMarketStore";
-import { Panel, PanelHeader } from "../../components/ui/Panel";
+import { Panel } from "../../components/ui/Panel";
 import { Button } from "../../components/ui/Button";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { TextField } from "../../components/ui/Field";
 import { LoadingPanel } from "../../components/ui/Feedback";
 import LoanClock from "../../components/user/LoanClock";
 import { dateTime, money, signedMoney } from "../../lib/format";
 
-const Line = ({ label, value, highlight = false }) => (
-    <div className="flex items-baseline justify-between gap-2 py-2 sm:py-3">
-        <dt className="text-xs text-phosphor-mid">{label}</dt>
-        <dd className={highlight ? "text-base text-phosphor" : "text-sm text-phosphor-bright"}>{value}</dd>
-    </div>
-);
-
 function LoanTicket() {
     const { terms, balance, portfolio, loan, updateLoan, isUpdatingLoan, accountError } = useTradeStore();
-    const { marketOpen, loanRate } = useMarketStore();
+    const { marketOpen, loanRate, endedAt } = useMarketStore();
     const heading = useRef(null);
     const [amount, setAmount] = useState("1000");
     const [confirm, setConfirm] = useState(null);
+    if (endedAt) return (
+        <Panel ticks className="space-y-2 p-5">
+            <h2 className="section-title">Final debt</h2>
+            <p className="text-2xl">{money(loan?.repayment ?? 0)}</p>
+            {loan && <p className="text-sm text-phosphor-mid">{money(loan.principal)} borrowed + {money(loan.repayment - loan.principal)} interest</p>}
+        </Panel>
+    );
     const rate = loan?.rate ?? loanRate ?? terms.rate;
     const principal = loan?.principal ?? Number(amount);
     const valid = principal > 0 && principal <= terms.maxPrincipal && Math.round(principal * 100) / 100 === principal;
@@ -39,71 +38,63 @@ function LoanTicket() {
 
     return (
         <Panel ticks>
-            <PanelHeader label={loan ? "Quick loan" : "Quick loan offer"}>
-                <span className={`font-term text-xs ${overdue ? "text-signal-down" : "text-phosphor-mid"}`}>
-                    {overdue ? "Overdue" : loan ? "Active" : marketOpen ? "Available" : "Market closed"}
-                </span>
-            </PanelHeader>
-            <div className="grid gap-px bg-phosphor/15 font-term md:grid-cols-2">
-                <div className="bg-ink-panel p-4 sm:p-6">
-                    <h2 ref={heading} tabIndex={-1} className="text-balance text-lg text-phosphor-bright sm:text-xl">
-                        {loan ? (
-                            <>{overdue ? "Overdue" : "Repayment in"} <span className="text-phosphor"><LoanClock loan={loan} /></span></>
-                        ) : `Borrow up to ${money(terms.maxPrincipal)}`}
+            <div className="grid md:grid-cols-2">
+                <div className="min-w-0 p-4 sm:p-6">
+                    <h2 ref={heading} tabIndex={-1} className="flex flex-wrap items-center justify-between gap-3 text-base font-bold">
+                        {loan ? overdue ? "Loan overdue" : "Repayment in" : "Quick loan"}
+                        {loan ? <span className="text-xl text-phosphor"><LoanClock loan={loan} /></span> :
+                            <span className="text-sm font-normal text-phosphor-mid">{minutes} trading minutes</span>}
                     </h2>
-                    {!loan && (
-                        <TextField label="Loan amount" prefix="$" type="number" min="0.01" step="0.01"
-                            max={terms.maxPrincipal} inputMode="decimal" value={amount} containerClassName="mt-4"
-                            onChange={event => setAmount(event.target.value)} aria-invalid={!valid}
-                            hint={valid ? "One loan at a time, at any cash balance." : `Enter $0.01 to ${money(terms.maxPrincipal)} in dollars and cents.`} />
-                    )}
-                    <div className="mt-4 max-w-prose space-y-3 text-xs leading-relaxed text-phosphor-bright sm:text-sm">
-                        {overdue ? (
-                            <>
-                                <p>Next collection in <LoanClock loan={loan} next />. You can still trade and repay manually.</p>
-                                <p className="text-phosphor-mid">
-                                    Original rate {rate}%. {loan.doublings ? `You missed ${loan.doublings} ${loan.doublings === 1 ? "retry" : "retries"}.` : "Interest has not increased yet."}
-                                </p>
-                            </>
-                        ) : (
-                            <p>We collect from cash after {minutes} minutes of open trading. You can repay early.
-                                We’ll remind you every {terms.reminderMs / 60000} minutes.</p>
-                        )}
-                        <p className="border-t border-phosphor/20 pt-3">
-                            {overdue
-                                ? `If cash is short at the next retry, interest doubles and you’ll owe ${money(Math.min(Number.MAX_SAFE_INTEGER / 100, principal + 2 * interest))}.`
-                                : "Short on cash at the deadline? We retry every 15 trading minutes. Interest doubles after each failed retry."}
+                    {!loan ? <>
+                        <label className="mt-5 block" htmlFor="principal">Loan amount ($)</label>
+                        <input className="control mt-2 !text-lg" id="principal" type="number" min="0.01" step="0.01"
+                            max={terms.maxPrincipal} inputMode="decimal" value={amount} disabled={isUpdatingLoan}
+                            onChange={event => setAmount(event.target.value)} aria-invalid={!valid} aria-describedby="amount-guide" />
+                        <div className="mt-2 flex gap-2">
+                            {[500, 1000, terms.maxPrincipal].map(sum => (
+                                <button key={sum} className="h-10 flex-1 border border-phosphor/25 text-xs hover:border-phosphor aria-pressed:bg-phosphor/10 aria-pressed:text-phosphor"
+                                    aria-pressed={sum === principal} disabled={isUpdatingLoan} onClick={() => setAmount(String(sum))}>
+                                    {sum === terms.maxPrincipal ? "Max" : `$${sum}`}
+                                </button>
+                            ))}
+                        </div>
+                        <p id="amount-guide" className={`mt-3 text-[13px] ${valid ? "text-phosphor-mid" : "loss"}`}>
+                            {valid ? `Borrow up to ${money(terms.maxPrincipal)}. One loan at a time.` : `Enter $0.01 to ${money(terms.maxPrincipal)} in dollars and cents.`}
                         </p>
-                        <p className="text-phosphor-mid">Principal and interest count against your net worth. The clock pauses at market close.</p>
-                    </div>
+                    </> : <div className="mt-5 space-y-3">
+                        <p className="text-2xl font-bold tracking-tight">{money(repayment)} due</p>
+                        {overdue && <p>Next collection in <LoanClock loan={loan} next />.</p>}
+                        <p className="text-phosphor-mid">{shortfall > 0 ? `You need ${money(shortfall)} more cash. Shares are never sold automatically.`
+                            : "You have enough cash to repay now."}</p>
+                        {overdue && <p className="text-[13px] text-phosphor-mid">Original rate {rate}%. Failed retries · {loan.doublings || 0}</p>}
+                    </div>}
                 </div>
-
-                <div className="bg-ink-panel px-4 pb-4 pt-2 sm:px-6 sm:pb-6 sm:pt-3">
-                    <dl className="divide-y divide-phosphor/15">
-                        <Line label={loan ? "Borrowed" : "Loan amount"} value={valid ? money(principal) : "—"} />
-                        <Line label={overdue ? "Interest now" : `Interest (${rate}%)`} value={valid ? signedMoney(interest) : "—"} />
-                        <Line label="Total due" value={valid ? money(repayment) : "—"} highlight />
-                        <Line label="Cash now" value={money(balance)} />
-                        {!loan ? <Line label="Cash after loan" value={valid ? money(balance + principal) : "—"} /> : (
-                            shortfall > 0 ? <Line label="Cash shortfall" value={money(shortfall)} /> :
-                                <Line label="Cash after repayment" value={money(balance - repayment)} />
-                        )}
+                <div className="min-w-0 border-t border-phosphor/20 bg-ink-raised p-4 sm:p-6 md:border-l md:border-t-0">
+                    <h2 className="section-title">{loan ? "Repayment" : "Loan preview"}</h2>
+                    <dl className="lines mt-2">
+                        <div><dt>{loan ? "Borrowed" : "Loan amount"}</dt><dd>{valid ? money(principal) : "—"}</dd></div>
+                        <div><dt>{overdue ? "Interest now" : `Interest (${rate}%)`}</dt><dd>{valid ? signedMoney(interest) : "—"}</dd></div>
+                        <div><dt>Total due</dt><dd className="text-lg font-bold text-phosphor">{valid ? money(repayment) : "—"}</dd></div>
+                        <div><dt>Cash now</dt><dd>{money(balance)}</dd></div>
+                        <div><dt>{!loan ? "Cash after loan" : shortfall > 0 ? "Cash needed" : "Cash after repayment"}</dt>
+                            <dd className={loan && shortfall > 0 ? "loss" : ""}>{valid ? money(!loan ? balance + principal : Math.abs(shortfall)) : "—"}</dd>
+                        </div>
                     </dl>
-                    <div className="mt-3 space-y-3 text-xs leading-relaxed text-phosphor-mid">
-                        {loan && shortfall > 0 && marketOpen && portfolio.length > 0 ? (
-                            <Button as={Link} to="/user/trade" variant="primary" size="lg" className="w-full">Sell shares</Button>
-                        ) : (
-                            <Button className="w-full" variant="primary" size="lg" disabled={!canAct}
-                                loading={isUpdatingLoan} onClick={() => setConfirm(reference)}>
-                                {action}
-                            </Button>
-                        )}
-                        {!marketOpen ? <p>Loan actions resume when the market opens.</p>
-                            : loan && shortfall > 0 ? <p>Raise {money(shortfall)} before collection. Shares are never sold automatically.</p>
-                            : loan ? <p>Keep {money(repayment)} in cash for automatic repayment.</p>
-                            : null}
-                    </div>
+                    {loan && shortfall > 0 && marketOpen && portfolio.length > 0 ? (
+                        <Button as={Link} to="/user/portfolio" variant="primary" size="lg" className="mt-3 w-full">View shares to sell</Button>
+                    ) : (
+                        <Button className="mt-3 w-full" variant="primary" size="lg" disabled={!canAct}
+                            loading={isUpdatingLoan} onClick={() => setConfirm(reference)}>
+                            {action}
+                        </Button>
+                    )}
+                    {!marketOpen && <p className="mt-2 text-sm">Loan actions resume when trading opens.</p>}
                 </div>
+            </div>
+            <div className="space-y-2 border-t border-phosphor/20 p-4 text-[13px] leading-relaxed sm:px-6">
+                <p>{overdue ? `If the next collection fails, interest doubles and you’ll owe ${money(Math.min(Number.MAX_SAFE_INTEGER / 100, principal + 2 * interest))}. You can still trade or repay early.`
+                    : `We collect from cash after ${minutes} trading minutes. If cash is short, we retry every ${minutes} trading minutes. Each failed retry doubles the interest.`}</p>
+                <p className="text-phosphor-mid">You can repay early. Reminders arrive every {terms.reminderMs / 60000} trading minutes. The clock pauses when trading closes. We subtract the amount due from your net worth.</p>
             </div>
             <ConfirmDialog
                 open={confirm === reference && canAct}
@@ -136,9 +127,9 @@ export default function UserLoans() {
                 <div className="mx-auto max-w-5xl space-y-6">
                     <LoanTicket />
                     <Panel>
-                        <PanelHeader label="Loan history" />
+                        <div className="section-bar"><h2 className="section-title">Loan history</h2></div>
                         {history.length === 0 ? (
-                            <p className="px-4 py-5 font-term text-xs text-phosphor-mid">No settled loans yet.</p>
+                            <p className="px-4 py-5 text-sm text-phosphor-mid">Repaid loans will appear here.</p>
                         ) : (
                             <ul className="divide-y divide-phosphor/15 font-term text-xs">
                                 {history.map(item => (

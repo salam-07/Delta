@@ -10,8 +10,13 @@ function mergeQuotes(stocks, latest) {
     });
 }
 
+let newsRequest = 0;
+
 export const useMarketStore = create((set, get) => ({
     marketOpen: false,
+    endedAt: null,
+    resultsReady: false,
+    isEnding: false,
     loanRate: null,
 
     setLoanRate: async (rate) => {
@@ -28,6 +33,8 @@ export const useMarketStore = create((set, get) => ({
     isMarketStatusLoading: false,
 
     stocks: [],
+    stocksError: false,
+    newsError: false,
     isStocksLoading: false,
 
     devs: [],
@@ -46,8 +53,28 @@ export const useMarketStore = create((set, get) => ({
         set({ stocks: mergeQuotes(get().stocks, latest) });
     },
 
-    updateMarketStatus: (isOpen) => {
-        set({ marketOpen: isOpen });
+    updateMarketStatus: (isOpen, endedAt, resultsReady) => {
+        // A delayed account or status request cannot reopen a finished market.
+        set(state => ({
+            marketOpen: !state.endedAt && !endedAt && isOpen,
+            endedAt: state.endedAt ?? endedAt ?? null,
+            resultsReady: state.resultsReady || !!resultsReady,
+        }));
+    },
+
+    finishMarket: async () => {
+        if (get().isEnding || get().resultsReady) return;
+        set({ isEnding: true });
+        try {
+            const { data } = await axiosInstance.post("/admin/market/end", { confirm: true });
+            get().updateMarketStatus(false, data.endedAt, data.resultsReady);
+            await get().fetchAllStocks();
+        } catch (error) {
+            await get().fetchMarketStatus();
+            if (!get().resultsReady) toast.error(error.response?.data?.message || "Could not verify Market End. Refresh the overview.");
+        } finally {
+            set({ isEnding: false });
+        }
     },
 
     // Fetch market status from backend
@@ -55,7 +82,8 @@ export const useMarketStore = create((set, get) => ({
         set({ isMarketStatusLoading: true });
         try {
             const res = await axiosInstance.get("/market/status");
-            set({ marketOpen: res.data.isOpen, loanRate: res.data.loanRate });
+            get().updateMarketStatus(res.data.isOpen, res.data.endedAt, res.data.resultsReady);
+            set({ loanRate: res.data.loanRate });
         } catch (error) {
             toast.error("Failed to fetch market status");
             console.error("Error fetching market status:", error);
@@ -66,10 +94,11 @@ export const useMarketStore = create((set, get) => ({
 
     // Set market status (admin only)
     setMarketStatus: async (isOpen) => {
+        if (get().endedAt || get().isEnding) return;
         set({ isMarketStatusLoading: true });
         try {
             const res = await axiosInstance.put("/admin/marketstatus", { isOpen });
-            set({ marketOpen: isOpen });
+            get().updateMarketStatus(isOpen);
             toast.success(res.data.message);
         } catch (error) {
             toast.error(error.response?.data?.message || "Failed to change market status");
@@ -91,8 +120,9 @@ export const useMarketStore = create((set, get) => ({
         set({ isStocksLoading: true });
         try {
             const res = await axiosInstance.get("/market/viewstocks");
-            set({ stocks: mergeQuotes(res.data, get().latestQuotes) });
+            set({ stocks: mergeQuotes(res.data, get().latestQuotes), stocksError: false });
         } catch (error) {
+            set({ stocksError: true });
             toast.error(error.response?.data?.message || "Failed to fetch stocks");
             console.error("Error fetching stocks:", error);
         } finally {
@@ -111,15 +141,18 @@ export const useMarketStore = create((set, get) => ({
     },
 
     fetchAllDev: async () => {
+        const request = ++newsRequest;
         set({ isDevsLoading: true });
         try {
             const res = await axiosInstance.get("/market/viewdevs");
-            set({ devs: res.data });
+            if (request === newsRequest) set({ devs: res.data, newsError: false });
         } catch (error) {
+            if (request !== newsRequest) return;
+            set({ newsError: true });
             toast.error(error.response?.data?.message || "Failed to fetch developments");
             console.error("Error fetching developments:", error);
         } finally {
-            set({ isDevsLoading: false });
+            if (request === newsRequest) set({ isDevsLoading: false });
         }
     },
 

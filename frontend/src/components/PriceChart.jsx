@@ -134,7 +134,9 @@ const PriceChart = memo(function PriceChart({ stockId, height = 400, showGrid = 
                         </button>
                     ))}
                 </div>
-                {first > 0 && <span aria-label="Change over selected range" style={{ color: stroke }}>{signedPercent(delta / first * 100)}</span>}
+                {first > 0 && <span aria-label="Change over selected range" style={{ color: stroke }}>
+                    {ranges.find(([duration]) => duration === minutes)[1]} {signedPercent(delta / first * 100)}
+                </span>}
             </div>
             <div className="flex items-center justify-center" style={{ height }}>
                 {!series ? <LoadingPanel label="Loading price history" /> : series.error ? (

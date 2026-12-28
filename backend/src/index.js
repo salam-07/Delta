@@ -7,6 +7,9 @@ import path from "path";
 
 // local imports
 import { priceWrite, resumePrices } from "./lib/priceEngine.js";
+import { endMarket } from "./lib/marketEnd.js";
+import { resumeDividends } from "./lib/dividends.js";
+import Market from "./models/market.model.js";
 import { settleDueLoans } from "./lib/loans.js";
 import { connectDB } from "./lib/db.js";
 import { app, server } from "./lib/socket.js";
@@ -50,10 +53,18 @@ if (process.env.NODE_ENV === "production") {
 server.listen(PORT, () => {
     console.log("Server running on port", PORT);
     const connected = connectDB();
-    connected.then(() => priceWrite(resumePrices)).catch(error => console.error("Price recovery failed", error));
+    connected.then(async () => {
+        const market = await Market.findOne().lean();
+        if (!market?.endedAt) {
+            await priceWrite(resumePrices);
+            await resumeDividends();
+        }
+        else if (!market.resultsReady) await endMarket();
+    }).catch(error => console.error("Market recovery failed", error));
     connected.then(async function sweep() {
         try {
-            await settleDueLoans();
+            const keepRunning = await settleDueLoans();
+            if (!keepRunning) return;
         } catch (error) {
             console.error("Loan settlement failed", error);
         }

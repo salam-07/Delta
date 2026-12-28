@@ -102,7 +102,10 @@ export const viewDevelopment = async (req, res) => {
 export const getMarketStatus = async (req, res) => {
     try {
         const market = await Market.findOne({}).lean();
-        res.json({ isOpen: Boolean(market?.isOpen), loanRate: market?.loanRate ?? DEFAULT_LOAN_RATE });
+        res.json({
+            isOpen: Boolean(market?.isOpen), loanRate: market?.loanRate ?? DEFAULT_LOAN_RATE,
+            endedAt: market?.endedAt ?? null, resultsReady: Boolean(market?.resultsReady),
+        });
 
     } catch (error) {
         console.log("Error in getMarketStatus controller", error);

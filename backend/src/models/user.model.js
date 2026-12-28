@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 
+export const STARTING_CASH = 3000;
+
 const loanSchema = new mongoose.Schema({
     principal: { type: Number, required: true },
     rate: { type: Number, required: true },
@@ -37,10 +39,18 @@ const userSchema = new mongoose.Schema(
         },
         balance: {
             type: Number,
-            default: "3000"
+            default: STARTING_CASH
         },
         loan: loanSchema,
         loanHistory: [loanSchema],
+        dividendIds: { type: [String], select: false },
+        pendingDividends: [{
+            _id: String,
+            ticker: String,
+            shares: Number,
+            perShare: Number,
+            amount: Number,
+        }],
         portfolio: [{
             ticker: {
                 type: String,

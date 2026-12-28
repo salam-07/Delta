@@ -7,6 +7,8 @@ const marketSchema = new mongoose.Schema(
         elapsedMs: { type: Number, default: 0 },
         loanRate: { type: Number, min: 0, default: DEFAULT_LOAN_RATE },
         openedAt: Date,
+        endedAt: Date,
+        resultsReady: { type: Boolean, default: false },
         isOpen: {
             type: Boolean,
             default: false

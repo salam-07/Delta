@@ -1,101 +1,41 @@
-import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useMarketStore } from "../../store/useMarketStore";
 import UserLayout from "../../layouts/UserLayout";
 import { Panel } from "../../components/ui/Panel";
-import { Button } from "../../components/ui/Button";
-import { ErrorPanel, LoadingPanel } from "../../components/ui/Feedback";
+import { SkeletonRows } from "../../components/ui/Feedback";
+import { Notice, Refresh } from "../../components/user/ParticipantTools";
 import { dateTime } from "../../lib/format";
 
-/**
- * A single development, read in full.
- *
- * Read-only: the publish state is stated as a fact, not offered as a control.
- * The badge here used to carry `cursor-pointer` and a hover lift with no
- * handler behind it, promising participants an action they do not have.
- */
-const UserDevelopmentView = () => {
+export default function UserDevelopmentView() {
     const { devId } = useParams();
-    const { fetchDev, dev, isDevLoading } = useMarketStore();
-
-    useEffect(() => {
-        if (devId) fetchDev(devId);
-    }, [devId, fetchDev]);
-
-    const backToWire = (
-        <Button as={Link} to="/user/developments" size="sm" variant="ghost">
-            <ArrowLeft className="size-3 shrink-0" aria-hidden="true" />
-            The wire
-        </Button>
-    );
-
-    if (isDevLoading) {
-        return (
-            <UserLayout title="Development" actions={backToWire}>
-                <Panel>
-                    <LoadingPanel label="Loading development" />
-                </Panel>
-            </UserLayout>
-        );
-    }
-
-    if (!dev) {
-        return (
-            <UserLayout title="Development" actions={backToWire}>
-                <Panel>
-                    <ErrorPanel
-                        label="Development not found"
-                        description="This development does not exist, has not been published, or has been withdrawn."
-                        action={
-                            <Button as={Link} to="/user/developments" variant="primary">
-                                Back to the wire
-                            </Button>
-                        }
-                    />
-                </Panel>
-            </UserLayout>
-        );
-    }
-
+    const items = useMarketStore(s => s.devs);
+    const loading = useMarketStore(s => s.isDevsLoading);
+    const failed = useMarketStore(s => s.newsError);
+    const refresh = useMarketStore(s => s.fetchAllDev);
+    const article = items.find(item => item._id === devId && item.posted);
+    const timestamp = article?.publishedAt ?? article?.createdAt;
     return (
-        <UserLayout title="Development" actions={backToWire}>
-            <article className="mx-auto max-w-3xl space-y-6">
-                <Panel ticks>
-                    <header className="border-b border-phosphor/20 px-5 py-5">
-                        <p className="font-term text-[11px] uppercase tracking-label text-signal-cyanDim">
-                            {dateTime(dev.createdAt)}
-                        </p>
-                        <h2 className="mt-2 font-board text-2xl leading-tight tracking-cell text-phosphor-bright sm:text-3xl">
-                            {dev.title || "Untitled development"}
-                        </h2>
-                    </header>
-
-                    {dev.content ? (
-                        <div className="whitespace-pre-wrap px-5 py-6 font-term text-sm leading-relaxed text-phosphor-bright">
-                            {dev.content}
-                        </div>
-                    ) : (
-                        <p className="px-5 py-6 font-term text-sm text-phosphor-mid">
-                            This development was published without a body.
-                        </p>
-                    )}
-
-                    {dev.updatedAt && dev.updatedAt !== dev.createdAt ? (
-                        <footer className="border-t border-phosphor/20 bg-ink-raised px-5 py-2.5">
-                            <p className="font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                Revised {dateTime(dev.updatedAt)}
+        <UserLayout title="Development" actions={<Link className="inline-action" to="/user/developments">
+            <ArrowLeft aria-hidden className="size-4" />All news
+        </Link>}>
+            <Panel as="article" className="mx-auto max-w-3xl">
+                {!article ? loading ? <SkeletonRows rows={4} /> : failed ? <Notice title="Couldn’t load this development">
+                    <Refresh onClick={refresh} />
+                </Notice> : <Notice title="This development isn’t available" to="/user/developments" action="See published developments" /> :
+                    <>
+                        <div className="space-y-4 p-5 sm:p-8">
+                            <h2 className="break-words text-xl font-bold tracking-tight sm:text-2xl">{article.title}</h2>
+                            <p className="text-xs leading-relaxed text-signal-cyan">Published {dateTime(timestamp)}
+                                {article.updatedAt > timestamp && dateTime(article.updatedAt) !== dateTime(timestamp) && ` · Updated ${dateTime(article.updatedAt)}`}
                             </p>
-                        </footer>
-                    ) : null}
-                </Panel>
-
-                <p className="font-term text-[11px] leading-relaxed text-phosphor-mid">
-                    Developments can move prices. Check the market board for the current quote before you trade on this.
-                </p>
-            </article>
+                            <p className="whitespace-pre-wrap break-words text-base leading-7">{article.content}</p>
+                        </div>
+                        <div className="border-t border-phosphor/20 px-5 py-3 sm:px-8">
+                            <Link className="inline-action" to="/user">See prices and trade <ArrowRight aria-hidden className="size-4" /></Link>
+                        </div>
+                    </>}
+            </Panel>
         </UserLayout>
     );
-};
-
-export default UserDevelopmentView;
+}

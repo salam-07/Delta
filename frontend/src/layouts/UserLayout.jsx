@@ -1,116 +1,113 @@
-import { useState, useEffect } from 'react';
-import {
-    Banknote,
-    ChartLine,
-    CircleDollarSign,
-    CircleQuestionMark,
-    FileText,
-    History,
-    Landmark,
-    Menu,
-} from 'lucide-react';
-import { Link, useLocation } from "react-router-dom";
+import { useRef } from "react";
+import { Banknote, ChartLine, CircleHelp, Ellipsis, History, Landmark, LogOut, Newspaper, Wallet, X } from "lucide-react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import LoanClock from "../components/user/LoanClock";
-import { money } from "../lib/format";
-import AppSidebar from "../components/AppSidebar";
-import { useAuthStore } from '../store/useAuthStore';
-import { useMarketStore } from '../store/useMarketStore';
-import { useTradeStore } from '../store/useTradeStore';
+import { money, initial } from "../lib/format";
+import { useAuthStore } from "../store/useAuthStore";
+import { useMarketStore } from "../store/useMarketStore";
+import { useTradeStore } from "../store/useTradeStore";
 
-const NAV_ITEMS = [
-    { id: 'market', label: 'Market', icon: Landmark, path: '/user', exact: true },
-    { id: 'portfolio', label: 'Portfolio', icon: CircleDollarSign, path: '/user/portfolio' },
-    { id: 'trade', label: 'Trade', icon: ChartLine, path: '/user/trade' },
-    { id: 'loans', label: 'Loans', icon: Banknote, path: '/user/loans' },
-    { id: 'developments', label: 'Developments', icon: FileText, path: '/user/developments' },
-    { id: 'history', label: 'History', icon: History, path: '/user/history' },
-    { id: 'help', label: 'Help', icon: CircleQuestionMark, path: '/user/help' },
+const links = [
+    ["/user", "Market", Landmark],
+    ["/user/developments", "Developments", Newspaper],
+    ["/user/trade", "Trade", ChartLine],
+    ["/user/portfolio", "Portfolio", Wallet],
+    ["/user/loans", "Loans", Banknote],
+    ["/user/history", "History", History],
+    ["/user/help", "Help", CircleHelp],
 ];
 
-/**
- * The participant shell. `title` names the page in its own header row — it used
- * to be accepted and thrown away, leaving every page to invent its own heading.
- * `actions` is the header's right-hand control slot.
- */
-const UserLayout = ({ children, title = "Market", actions = null }) => {
-    const [sidebarOpen, setSidebarOpen] = useState(false);
-    const { authUser } = useAuthStore();
-    const { marketOpen, fetchAllStocks } = useMarketStore();
-    const { refreshAccount, loan, balance, debt, terms, accountError } = useTradeStore();
+function Navigation({ mobile = false }) {
+    const { authUser, logout } = useAuthStore();
     const { pathname } = useLocation();
+    const dialog = useRef(null);
+    const moreActive = links.slice(4).some(([to]) => pathname === to);
+    const nav = ([to, label, icon], compact = false) => {
+        const Icon = icon;
+        return (
+            <NavLink key={to} to={to} end={to === "/user"} onClick={() => dialog.current?.close()}
+                className={compact ? "bottom-link" : "rail-link"}>
+                <Icon aria-hidden className="size-[18px]" strokeWidth={1.7} />
+                {compact && label === "Developments" ? "News" : label}
+            </NavLink>
+        );
+    };
+    const profile = <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center border border-phosphor/30 text-phosphor">{initial(authUser.fullName)}</span>
+        <span className="min-w-0 truncate text-sm">{authUser.fullName}<span className="block text-xs text-phosphor-mid">Participant</span></span>
+    </div>;
 
-    useEffect(() => {
-        fetchAllStocks();
-    }, [fetchAllStocks]);
-
-    useEffect(() => {
-        refreshAccount();
-        const poll = setInterval(refreshAccount, 15000);
-        window.addEventListener("focus", refreshAccount);
-        return () => {
-            clearInterval(poll);
-            window.removeEventListener("focus", refreshAccount);
-        };
-    }, [refreshAccount, marketOpen]);
-
-    useEffect(() => {
-        if (!loan?.running) return;
-        const elapsed = loan.termMs - loan.remainingMs;
-        const untilReminder = terms.reminderMs - (elapsed % terms.reminderMs);
-        const delay = loan.syncedAt + untilReminder - Date.now();
-        const reminder = setTimeout(refreshAccount, Math.max(100, delay + 50));
-        return () => clearTimeout(reminder);
-    }, [loan, terms, refreshAccount]);
+    if (!mobile) return (
+        <aside className="hidden w-56 shrink-0 flex-col justify-between overflow-y-auto border-r border-phosphor/20 bg-ink-panel lg:flex">
+            <nav aria-label="Participant" className="space-y-1 p-3 pt-5">{links.map(item => nav(item))}</nav>
+            <div className="border-t border-phosphor/15 p-4">{profile}
+                <p className="mt-4 text-[11px] leading-relaxed text-phosphor-mid">© 2025 Delta™. Developed by Abdus Salam.</p>
+            </div>
+        </aside>
+    );
 
     return (
-        <div className="flex h-full">
-            <AppSidebar
-                items={NAV_ITEMS}
-                accountName={authUser?.fullName}
-                roleLabel="Participant"
-                footnote="© 2025 Delta™. Developed by Abdus Salam."
-                sidebarOpen={sidebarOpen}
-                setSidebarOpen={setSidebarOpen}
-            />
-
-            <div className="flex min-w-0 flex-1 flex-col">
-                <header className="flex h-14 shrink-0 items-center gap-3 border-b border-phosphor/20 px-4 sm:px-6">
-                    <button
-                        onClick={() => setSidebarOpen(true)}
-                        className="-ml-2 p-2 text-phosphor-mid transition-colors hover:text-phosphor-bright lg:hidden"
-                        aria-label="Open menu"
-                    >
-                        <Menu className="size-5" aria-hidden="true" />
-                    </button>
-                    <h1 className="truncate font-term text-sm uppercase tracking-label text-phosphor-bright">
-                        {title}
-                    </h1>
-                    {actions ? <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div> : null}
-                </header>
-
-                {accountError && (
-                    <div role="alert" className="border-b border-phosphor/20 px-4 py-2 font-term text-xs text-signal-down">
-                        Account update failed. Figures may be out of date.{" "}
-                        <button className="underline" onClick={refreshAccount}>Retry</button>
+        <>
+            <nav aria-label="Mobile navigation" className="grid shrink-0 grid-cols-5 border-t border-phosphor/25 bg-ink-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
+                {links.slice(0, 4).map(item => nav(item, true))}
+                <button className="bottom-link" aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined}
+                    onClick={() => dialog.current.showModal()}><Ellipsis className="size-[18px]" aria-hidden />More</button>
+            </nav>
+            <dialog aria-label="More options" ref={dialog} onClick={e => { if (e.target === dialog.current) dialog.current.close(); }}
+                className="m-auto mb-0 w-full max-w-md bg-ink-panel text-phosphor-bright backdrop:bg-ink/80">
+                <div className="space-y-2 border border-phosphor/25 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                    <div className="flex items-center justify-between gap-3 border-b border-phosphor/15 pb-3">{profile}
+                        <button aria-label="Close menu" className="p-3" onClick={() => dialog.current.close()}><X className="size-5" /></button>
                     </div>
-                )}
-                {loan && pathname !== "/user/loans" && pathname !== "/user/portfolio" && (
-                    <Link to="/user/loans" className="flex flex-wrap justify-between gap-2 border-b border-phosphor/20 bg-ink-panel px-4 py-2.5 font-term text-xs text-phosphor-bright hover:bg-ink-raised sm:px-6">
-                        <span>
-                            {loan.status === "overdue" ? "Loan overdue" : "Loan due"} {money(debt)} · <LoanClock loan={loan} />
-                            {balance < debt && <span className="text-signal-down"> · {money(debt - balance)} short</span>}
-                        </span>
-                        <span className="text-phosphor underline underline-offset-4">View loan</span>
-                    </Link>
-                )}
-                <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+                    <nav aria-label="More destinations">{links.slice(4).map(item => nav(item))}</nav>
+                    <button className="rail-link w-full" onClick={logout}><LogOut className="size-[18px]" aria-hidden />Sign out</button>
+                </div>
+            </dialog>
+        </>
+    );
+}
+
+function Notices() {
+    const { pathname } = useLocation();
+    const { refreshAccount, loan, balance, debt, accountError } = useTradeStore();
+    const stocksError = useMarketStore(s => s.stocksError);
+    const endedAt = useMarketStore(s => s.endedAt);
+    const fetchStocks = useMarketStore(s => s.fetchAllStocks);
+    return (
+        <>
+            {(accountError || stocksError) && <div role="alert" className="border-b border-phosphor/20 px-4 py-2 text-sm">
+                {accountError ? "Couldn’t refresh your account." : "Prices may be out of date."}{" "}
+                <button className="text-phosphor underline" onClick={() => { refreshAccount(); fetchStocks(); }}>Retry</button>
+            </div>}
+            {loan && !endedAt && !["/user/loans", "/user/portfolio"].includes(pathname) && (
+                <Link to="/user/loans" className="flex flex-wrap items-center justify-between gap-2 border-b border-phosphor/20 bg-ink-raised px-4 py-2.5 text-xs hover:bg-phosphor/10 sm:px-7 sm:text-sm">
+                    <span>{loan.status === "overdue" ? "Loan overdue" : "Loan due in"} <LoanClock loan={loan} /> · {money(debt)}
+                        {balance < debt && <span className="loss"> · {money(debt - balance)} short</span>}
+                    </span>
+                    <span className="text-phosphor underline">View loan</span>
+                </Link>
+            )}
+        </>
+    );
+}
+
+export default function UserLayout({ children, title, actions }) {
+    return (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <Navigation />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <Notices />
+                <main className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 min-[370px]:px-4 sm:px-7">
                     <div className="mx-auto max-w-7xl">
+                        <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-3 sm:min-h-20">
+                            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
+                            {actions}
+                        </header>
                         {children}
                     </div>
                 </main>
+                <Navigation mobile />
             </div>
         </div>
     );
-};
-
-export default UserLayout;
+}

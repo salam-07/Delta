@@ -21,15 +21,16 @@ import { count, dateTime, money, priceChange, signedPercent } from "../../lib/fo
 const AdminAnalytics = () => {
     const { analytics, isAnalyticsLoading, getAnalytics } = useAdminStore();
     const { onlineUsers } = useSocketStore();
-    const { stocks, fetchAllStocks, loanRate, marketOpen } = useMarketStore();
+    const { stocks, fetchAllStocks, loanRate, endedAt, resultsReady, marketOpen } = useMarketStore();
 
     useEffect(() => { fetchAllStocks(); }, [fetchAllStocks]);
 
     useEffect(() => {
         getAnalytics();
+        if (resultsReady) return;
         const poll = setInterval(getAnalytics, 30000);
         return () => clearInterval(poll);
-    }, [getAnalytics]);
+    }, [getAnalytics, resultsReady]);
 
     const refresh = (
         <Button size="sm" variant="ghost" onClick={getAnalytics} disabled={isAnalyticsLoading}>
@@ -80,7 +81,7 @@ const AdminAnalytics = () => {
                         <span className="flex items-center gap-2 font-term text-[11px] uppercase tracking-label">
                             <Lamp on={marketOpen} />
                             <span className={marketOpen ? "text-signal-up" : "text-signal-down"}>
-                                {marketOpen ? "Market open" : "Market closed"}
+                                {endedAt ? "Market ended" : marketOpen ? "Market open" : "Market closed"}
                             </span>
                         </span>
                     </PanelHeader>
@@ -104,7 +105,7 @@ const AdminAnalytics = () => {
 
                 <Panel>
                     <PanelHeader label="Loans">
-                        <span className="font-term text-xs text-phosphor-bright">{loanRate ?? loanMetrics?.rate}% on new loans</span>
+                        <span className="font-term text-xs text-phosphor-bright">{loanRate ?? loanMetrics?.rate}% {endedAt ? "at market end" : "on new loans"}</span>
                     </PanelHeader>
                     <ReadoutStrip cols={4}>
                         <Readout label="Outstanding" value={count(loanMetrics?.outstanding)} note="Includes overdue" />

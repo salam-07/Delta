@@ -11,7 +11,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 const AdminDevelopments = () => {
     const { deleteDev, postDev, deletingDevId } = useAdminStore();
 
-    const { fetchAllDevsAsAdmin, devs, isDevsLoading, fetchAllStocks } = useMarketStore();
+    const { endedAt, fetchAllDevsAsAdmin, devs, isDevsLoading, fetchAllStocks } = useMarketStore();
 
     // `null` means no form is open. Holding create and edit in one value makes
     // it impossible to have both on screen at once.
@@ -26,7 +26,7 @@ const AdminDevelopments = () => {
     return (
         <AdminLayout
             title="Developments"
-            actions={
+            actions={!endedAt &&
                 <Button
                     variant={form ? "ghost" : "primary"}
                     size="sm"
@@ -42,17 +42,17 @@ const AdminDevelopments = () => {
             }
         >
             <div className="space-y-6">
-                {form && <DevelopmentEditor key={form._id ?? "new"} development={form} onClose={() => setForm(null)} />}
+                {!endedAt && form && <DevelopmentEditor key={form._id ?? "new"} development={form} onClose={() => setForm(null)} />}
 
                 <AdminDevTable
                     devs={devs}
                     isLoading={isDevsLoading}
                     onRefresh={fetchAllDevsAsAdmin}
-                    onToggleStatus={(dev) => postDev(dev._id, { status: !dev.posted })}
-                    onEdit={setForm}
-                    onDelete={setPendingDelete}
+                    onToggleStatus={endedAt ? null : (dev) => postDev(dev._id, { status: !dev.posted })}
+                    onEdit={endedAt ? null : setForm}
+                    onDelete={endedAt ? null : setPendingDelete}
                     title="All developments"
-                    emptyAction={
+                    emptyAction={!endedAt &&
                         <Button variant="primary" onClick={() => setForm({})}>
                             Draft a development
                         </Button>
@@ -61,7 +61,7 @@ const AdminDevelopments = () => {
             </div>
 
             <ConfirmDialog
-                open={Boolean(pendingDelete)}
+                open={!endedAt && Boolean(pendingDelete)}
                 title="Delete this development?"
                 description={
                     pendingDelete

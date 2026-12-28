@@ -10,8 +10,15 @@ import { InlineNumberField } from "../ui/Field";
 import { EmptyState, SkeletonRows } from "../ui/Feedback";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { money, priceChange } from "../../lib/format";
+import { axiosInstance } from "../../lib/axios";
+import toast from "react-hot-toast";
 
 const DEFAULT_STEP = 10;
+
+function dividendKey() {
+    // getRandomValues also works over HTTP on a classroom LAN.
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+}
 
 /**
  * Market control: every listing, its live price, and the controls that move it.
@@ -27,9 +34,10 @@ const AdminStockTable = ({
     title = "Listings",
 }) => {
     const [steps, setSteps] = useState({});
+    const [dividends, setDividends] = useState({});
     const [pendingDelete, setPendingDelete] = useState(null);
 
-    const { stocks, isStocksLoading, fetchAllStocks } = useMarketStore();
+    const { stocks, isStocksLoading, fetchAllStocks, endedAt } = useMarketStore();
     const { updateStock, deleteStock, updatingStockId, deletingStockId } = useAdminStore();
 
     useEffect(() => {
@@ -46,6 +54,44 @@ const AdminStockTable = ({
         const delta = step(stock._id) * direction;
         const newPrice = Math.max(0.01, parseFloat(stock.price) + delta);
         updateStock(stock._id, { newPrice });
+    };
+
+    const dividendControls = ({ _id, ticker }) => {
+        const draft = dividends[_id] ?? { value: "" };
+        const update = next => setDividends(prev => ({ ...prev, [_id]: next }));
+        const send = async event => {
+            event.preventDefault();
+            if (!draft.value || draft.busy) return;
+            const perShare = Number(draft.value);
+            const requestId = draft.requestId ?? dividendKey();
+            update({ ...draft, requestId, busy: true });
+            try {
+                const { data } = await axiosInstance.post(`/admin/stocks/${_id}/dividends`, { perShare, requestId });
+                update({ value: "" });
+                if (data.holders) {
+                    toast.success(`${ticker} dividend sent. ${money(data.total)} paid to ${data.holders} ${data.holders === 1 ? "holder" : "holders"}.`);
+                } else {
+                    toast(`Nobody holds ${ticker}. No dividend paid.`);
+                }
+            } catch (error) {
+                update({ ...draft, requestId, busy: false });
+                toast.error(error.response?.data?.message || "Couldn’t confirm payment. Retry with the same amount.");
+            }
+        };
+        return (
+            <form onSubmit={send} aria-label={`${ticker} dividend`} className="flex items-center justify-center gap-2 max-xl:mt-3">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-phosphor-mid xl:flex-none">
+                    <span className="shrink-0 xl:hidden">$/share</span>
+                    <InlineNumberField aria-label={`Dividend per share for ${ticker} in dollars`}
+                        className="min-w-0 flex-1 placeholder:text-phosphor-mid max-xl:!h-10 xl:w-20"
+                        min="0.01" step="0.01" inputMode="decimal" placeholder="0.00" required
+                        value={draft.value} disabled={draft.busy}
+                        onChange={event => update({ value: event.target.value })} />
+                </label>
+                <Button type="submit" size="sm" className="max-xl:!h-10" loading={draft.busy}
+                    disabled={!draft.value}>Send dividend</Button>
+            </form>
+        );
     };
 
     const priceControls = (stock) => {
@@ -115,8 +161,8 @@ const AdminStockTable = ({
                     <EmptyState
                         icon={Landmark}
                         label="No listings"
-                        description="The market has nothing to trade. List a stock to open the board."
-                        action={
+                        description={endedAt ? "The market ended without any listings." : "The market has nothing to trade. List a stock to open the board."}
+                        action={!endedAt &&
                             <Button as={Link} to="/admin/stocks" variant="primary">
                                 List a stock
                             </Button>
@@ -124,11 +170,10 @@ const AdminStockTable = ({
                     />
                 ) : (
                     <>
-                        {/* Table — lg and up. The price controls need the width. */}
-                        <div className="hidden lg:block">
-                            <table className="w-full">
+                        <div className={`hidden overflow-x-auto ${showActions ? "xl:block" : "lg:block"}`}>
+                            <table className={`w-full ${showActions ? "max-[1440px]:[&_td]:px-2 max-[1440px]:[&_th]:px-2" : ""}`}>
                                 <caption className="sr-only">
-                                    Listed stocks with live prices and price controls
+                                    Listed stocks with live prices{showActions && ", price controls and dividends"}
                                 </caption>
                                 <thead>
                                     <tr className="border-b border-phosphor/20 bg-ink-raised">
@@ -152,6 +197,11 @@ const AdminStockTable = ({
                                                 Adjust price
                                             </th>
                                         ) : null}
+                                        {showActions && (
+                                            <th scope="col" className="px-2 py-2 text-center font-term text-[10px] uppercase tracking-label text-phosphor-mid">
+                                                Dividend ($/share)
+                                            </th>
+                                        )}
                                         {showDeleteColumn ? (
                                             <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
                                                 Delist
@@ -165,7 +215,7 @@ const AdminStockTable = ({
                                         return (
                                             <tr key={stock._id} className="data-row">
                                                 <td className="px-4 py-3">{ticker(stock)}</td>
-                                                <td className="max-w-[14rem] truncate px-4 py-3 font-term text-sm text-phosphor-bright">
+                                                <td title={stock.name} className="max-w-[14rem] truncate px-4 py-3 font-term text-sm text-phosphor-bright max-[1440px]:max-w-32">
                                                     {stock.name}
                                                 </td>
                                                 <td className="px-4 py-3 text-right font-term text-sm text-phosphor-mid">
@@ -180,6 +230,7 @@ const AdminStockTable = ({
                                                 {showActions ? (
                                                     <td className="px-4 py-3">{priceControls(stock)}</td>
                                                 ) : null}
+                                                {showActions && <td className="px-2 py-3">{dividendControls(stock)}</td>}
                                                 {showDeleteColumn ? (
                                                     <td className="px-4 py-3 text-right">
                                                         <Button
@@ -201,8 +252,7 @@ const AdminStockTable = ({
                             </table>
                         </div>
 
-                        {/* Stacked rows — below lg */}
-                        <ul className="lg:hidden">
+                        <ul className={showActions ? "md:grid md:grid-cols-2 md:divide-x md:divide-phosphor/15 xl:hidden" : "lg:hidden"}>
                             {stocks.map((stock) => {
                                 const change = priceChange(stock);
                                 return (
@@ -240,6 +290,7 @@ const AdminStockTable = ({
                                                 ) : null}
                                             </div>
                                         ) : null}
+                                        {showActions && dividendControls(stock)}
                                     </li>
                                 );
                             })}
@@ -249,7 +300,7 @@ const AdminStockTable = ({
             </Panel>
 
             <ConfirmDialog
-                open={Boolean(pendingDelete)}
+                open={!endedAt && Boolean(pendingDelete)}
                 title={`Delist ${pendingDelete?.ticker ?? ""}?`}
                 description={
                     pendingDelete

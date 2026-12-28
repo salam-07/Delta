@@ -29,6 +29,7 @@ const AdminStockView = () => {
         fetchAllStocks,
         fetchStockCompanyInfo,
         isStocksLoading,
+        endedAt,
     } = useMarketStore();
 
     const stock = stocks.find(item => item._id === stockId);
@@ -137,7 +138,7 @@ const AdminStockView = () => {
                     </ReadoutStrip>
                 </Panel>
 
-                <Panel>
+                {!endedAt && <Panel>
                     <PanelHeader label="Price control" />
                     <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-end">
                         <TextField
@@ -165,7 +166,7 @@ const AdminStockView = () => {
                         Every adjustment is recorded and broadcast to participants immediately. The price cannot go
                         below {money(0.01)}.
                     </p>
-                </Panel>
+                </Panel>}
 
                 <Panel>
                     <PanelHeader label="Price record" />

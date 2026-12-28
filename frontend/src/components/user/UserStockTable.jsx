@@ -1,184 +1,89 @@
-import { useState } from "react";
-import { Landmark, RefreshCcw } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMarketStore } from "../../store/useMarketStore";
 import { useTradeStore } from "../../store/useTradeStore";
-import { Panel, PanelHeader } from "../ui/Panel";
-import { Button } from "../ui/Button";
-import { Change } from "../ui/Readout";
-import { EmptyState, SkeletonRows } from "../ui/Feedback";
-import { InlineNumberField } from "../ui/Field";
-import { money, priceChange } from "../../lib/format";
+import { Panel } from "../ui/Panel";
+import { SkeletonRows } from "../ui/Feedback";
+import { money, priceChange, signedPercent, signedMoney, count } from "../../lib/format";
+import OrderTicket from "./OrderTicket";
+import { Filter, Notice, SearchBox } from "./ParticipantTools";
 
-/**
- * The market board: every listed stock, its live price, its move against the
- * open, and the controls to trade it.
- *
- * Below `md` the table becomes stacked rows — a five-column trading grid is
- * unusable at 375px, and participants trade from phones.
- */
-const UserStockTable = ({ showRefreshButton = true, title = "Market" }) => {
-    const [shareAmounts, setShareAmounts] = useState({});
-    const [pending, setPending] = useState(null);
+const wide = window.matchMedia("(min-width: 900px)");
+function subscribe(callback) {
+    wide.addEventListener("change", callback);
+    return () => wide.removeEventListener("change", callback);
+}
 
-    const { stocks, isStocksLoading, fetchAllStocks, marketOpen } = useMarketStore();
-    const { buyStock, sellStock, isTrading, terms, accountError } = useTradeStore();
-    const blocked = isTrading || !terms || accountError || !marketOpen;
-
-    const getShareAmount = (stockId) => shareAmounts[stockId] ?? 1;
-
-    const handleShareAmountChange = (stockId, value) =>
-        setShareAmounts((prev) => ({ ...prev, [stockId]: value }));
-
-    /**
-     * Trading is serialised — a participant may not fire two orders at once —
-     * but only the row that was clicked shows the busy state. `isTrading` alone
-     * spun every button on the board simultaneously.
-     */
-    const handleTrade = async (side, ticker, stockId) => {
-        const shares = getShareAmount(stockId);
-        if (!(shares > 0)) return;
-        setPending({ stockId, side });
-        try {
-            await (side === "buy" ? buyStock : sellStock)(ticker, shares);
-        } finally {
-            setPending(null);
-        }
-    };
-
-    const isPending = (stockId, side) => pending?.stockId === stockId && pending?.side === side;
-
-    const tradeControls = (stock, layout) => (
-        <div className={`flex items-center gap-1.5 ${layout === "row" ? "justify-center" : ""}`}>
-            <Button
-                size="sm"
-                variant="buy"
-                className="min-w-[4.25rem]"
-                onClick={() => handleTrade("buy", stock.ticker, stock._id)}
-                disabled={blocked}
-                loading={isPending(stock._id, "buy")}
-            >
-                Buy
-            </Button>
-            <InlineNumberField
-                value={getShareAmount(stock._id)}
-                onChange={(e) => handleShareAmountChange(stock._id, parseInt(e.target.value, 10) || 1)}
-                min="1"
-                step="1"
-                className="w-16"
-                aria-label={`Shares of ${stock.ticker} to trade`}
-            />
-            <Button
-                size="sm"
-                variant="sell"
-                className="min-w-[4.25rem]"
-                onClick={() => handleTrade("sell", stock.ticker, stock._id)}
-                disabled={blocked}
-                loading={isPending(stock._id, "sell")}
-            >
-                Sell
-            </Button>
-        </div>
-    );
+export default function UserStockTable() {
+    const stocks = useMarketStore(s => s.stocks);
+    const loading = useMarketStore(s => s.isStocksLoading);
+    const error = useMarketStore(s => s.stocksError);
+    const portfolio = useTradeStore(s => s.portfolio);
+    const [search, setSearch] = useState("");
+    const [filter, setFilter] = useState("All");
+    const [selected, setSelected] = useState(null);
+    const desktop = useSyncExternalStore(subscribe, () => wide.matches);
+    const owned = new Map(portfolio.map(h => [h.ticker, h.amount]));
+    const query = search.trim().toLowerCase();
+    const listings = stocks.filter(stock => (filter === "All" || owned.has(stock.ticker)) &&
+        `${stock.ticker} ${stock.name}`.toLowerCase().includes(query));
+    const active = listings.find(stock => stock._id === selected) ?? (desktop ? listings[0] : null);
+    const columns = "grid grid-cols-[minmax(0,1fr)_auto_5.5rem_1rem] items-center gap-2 px-3 min-[370px]:px-4 sm:gap-5 sm:grid-cols-[minmax(0,1fr)_auto_7rem_1rem]";
 
     return (
-        <Panel ticks>
-            <PanelHeader label={title}>
-                {showRefreshButton ? (
-                    <Button size="sm" variant="ghost" onClick={fetchAllStocks} disabled={isStocksLoading}>
-                        <RefreshCcw
-                            className={`size-3 shrink-0 ${isStocksLoading ? "animate-spin" : ""}`}
-                            aria-hidden="true"
-                        />
-                        Refresh
-                    </Button>
-                ) : null}
-            </PanelHeader>
-
-            {isStocksLoading && stocks.length === 0 ? (
-                <SkeletonRows rows={6} />
-            ) : stocks.length === 0 ? (
-                <EmptyState
-                    icon={Landmark}
-                    label="No stocks listed"
-                    description="The market has no listings yet. An administrator lists stocks before trading opens."
-                />
-            ) : (
-                <>
-                    {/* Table — md and up */}
-                    <div className="hidden md:block">
-                        <table className="w-full">
-                            <caption className="sr-only">Listed stocks with live prices and trade controls</caption>
-                            <thead>
-                                <tr className="border-b border-phosphor/20 bg-ink-raised">
-                                    <th scope="col" className="px-4 py-2 text-left font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                        Ticker
-                                    </th>
-                                    <th scope="col" className="px-4 py-2 text-left font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                        Name
-                                    </th>
-                                    <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                        Price
-                                    </th>
-                                    <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                        Change
-                                    </th>
-                                    <th scope="col" className="px-4 py-2 text-center font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                        Order
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {stocks.map((stock) => {
-                                    const change = priceChange(stock);
-                                    return (
-                                        <tr key={stock._id} className="data-row">
-                                            <td className="px-4 py-3">
-                                                <span className="border border-phosphor/30 bg-phosphor/10 px-1.5 py-0.5 font-term text-xs text-phosphor">
-                                                    {stock.ticker}
-                                                </span>
-                                            </td>
-                                            <td className="max-w-[16rem] truncate px-4 py-3 font-term text-sm text-phosphor-bright">
-                                                {stock.name}
-                                            </td>
-                                            <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
-                                                {money(stock.price)}
-                                            </td>
-                                            <td className="px-4 py-3 text-right text-xs">
-                                                <Change absolute={change.absolute} percent={change.percent} />
-                                            </td>
-                                            <td className="px-4 py-3">{tradeControls(stock, "row")}</td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Stacked rows — below md */}
-                    <ul className="md:hidden">
-                        {stocks.map((stock) => {
+        <div className={`grid items-start gap-5 ${active ? "min-[900px]:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}`}>
+            <Panel className="min-w-0">
+                <div className="flex flex-wrap gap-2 p-3 min-[370px]:p-4">
+                    <SearchBox label="Find a stock" value={search} onChange={setSearch} />
+                    <Filter label="Show stocks" options={["All", "Owned"]} value={filter} onChange={setFilter} />
+                </div>
+                <div className={`${columns} border-y border-phosphor/15 bg-ink-raised py-2 text-right text-xs text-phosphor-mid`}>
+                    <span className="text-left">Stock · {listings.length}</span><span>Price</span><span>Since open</span>
+                </div>
+                {!stocks.length && loading ? <SkeletonRows /> : !listings.length ? (
+                    <Notice title={error ? "Prices unavailable" : !stocks.length ? "No stocks listed yet" :
+                        query ? "No matching stocks" : "You don’t own shares yet"}>
+                        {stocks.length > 0 && <button className="inline-action" onClick={() => { setSearch(""); setFilter("All"); }}>Show all stocks</button>}
+                    </Notice>
+                ) : (
+                    <ul className="lines">
+                        {listings.map(stock => {
                             const change = priceChange(stock);
+                            const selected = active?._id === stock._id;
+                            const Icon = selected && !desktop ? ChevronDown : ChevronRight;
                             return (
-                                <li key={stock._id} className="border-b border-phosphor/15 px-4 py-3.5 last:border-b-0">
-                                    <div className="flex items-baseline justify-between gap-3">
-                                        <span className="border border-phosphor/30 bg-phosphor/10 px-1.5 py-0.5 font-term text-xs text-phosphor">
-                                            {stock.ticker}
+                                <li key={stock._id}>
+                                    <button className={`${columns} w-full scroll-mt-3 py-3 text-right hover:bg-phosphor/5 focus-visible:-outline-offset-2 ${selected ? "bg-phosphor/10" : ""}`}
+                                        aria-expanded={!desktop ? selected : undefined} aria-pressed={desktop ? selected : undefined}
+                                        onClick={event => {
+                                            setSelected(selected && !desktop ? null : stock._id);
+                                            const row = event.currentTarget;
+                                            if (!desktop && !selected) requestAnimationFrame(() => row.scrollIntoView({ block: "start" }));
+                                        }}>
+                                        <span className="min-w-0 text-left">
+                                            <span className="sr-only">Trade </span>
+                                            <strong className={selected ? "text-phosphor" : ""}>{stock.ticker}</strong>
+                                            {!desktop && !selected && !owned.has(stock.ticker) && <span className="ml-2 text-[11px] text-phosphor" aria-hidden>Trade</span>}
+                                            {owned.has(stock.ticker) && <span className="ml-2 text-xs text-signal-cyan">{count(owned.get(stock.ticker))} held</span>}
+                                            <span className="mt-0.5 block truncate text-xs text-phosphor-mid" title={stock.name}>{stock.name}</span>
                                         </span>
-                                        <span className="font-term text-base text-phosphor-bright">{money(stock.price)}</span>
-                                    </div>
-                                    <div className="mt-1.5 flex items-baseline justify-between gap-3">
-                                        <span className="min-w-0 truncate font-term text-xs text-phosphor-mid">{stock.name}</span>
-                                        <Change absolute={change.absolute} percent={change.percent} className="shrink-0 text-xs" />
-                                    </div>
-                                    <div className="mt-3">{tradeControls(stock, "stack")}</div>
+                                        <span>{money(stock.price)}</span>
+                                        <span className={`text-[13px] ${change.absolute > 0 ? "gain" : change.absolute < 0 ? "loss" : "text-phosphor-mid"}`}>
+                                            {change.percent == null ? "—" : signedPercent(change.percent)}
+                                            {change.absolute != null && <span className="block text-xs">{signedMoney(change.absolute)}</span>}
+                                        </span>
+                                        <Icon aria-hidden className="size-4 text-phosphor-mid" />
+                                    </button>
+                                    {selected && !desktop && <OrderTicket stock={stock} quick />}
                                 </li>
                             );
                         })}
                     </ul>
-                </>
-            )}
-        </Panel>
+                )}
+            </Panel>
+            {desktop && active && <Panel ticks className="!sticky top-4">
+                <OrderTicket quick key={active._id} stock={active} />
+            </Panel>}
+        </div>
     );
-};
-
-export default UserStockTable;
+}

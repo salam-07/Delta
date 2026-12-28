@@ -1,158 +1,52 @@
-import { ChevronRight, HelpCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronDown, Phone } from "lucide-react";
 import UserLayout from "../../layouts/UserLayout";
-import { Panel, PanelHeader } from "../../components/ui/Panel";
+import { Panel } from "../../components/ui/Panel";
 
-/**
- * Help, written against what the product actually does.
- *
- * Native `<details>` rather than the daisyUI radio-input accordion this page
- * used: radio inputs cannot all be closed once one is open, and a disclosure
- * list is exactly what `<details>` is for — keyboard-operable, findable by the
- * browser's own in-page search, and correct with no JavaScript.
- */
-const FAQ = [
-    {
-        q: "How do I place an order?",
-        a: (
-            <>
-                <p>Two routes lead to the same fill:</p>
-                <ol className="ml-4 list-outside list-decimal space-y-1.5">
-                    <li>
-                        <strong className="text-phosphor">Market</strong> — the board lists every stock with its live
-                        price. Set a share count on the row and press Buy or Sell.
-                    </li>
-                    <li>
-                        <strong className="text-phosphor">Trade</strong> — pick one stock and work the full ticket:
-                        order value, resulting cash, and realised profit or loss are all stated before you commit.
-                    </li>
-                </ol>
-                <p>
-                    Orders fill immediately at the price shown. There is no confirmation step, so read the figures
-                    first.
-                </p>
-            </>
-        ),
-    },
-    {
-        q: "Why is the Sell button disabled?",
-        a: (
-            <p>
-                You can only sell shares you hold. Sell stays disabled on a stock until you own at least one share of
-                it, and the share field will not accept more than your holding. Your holding for the selected stock is
-                shown on the Trade ticket.
-            </p>
-        ),
-    },
-    {
-        q: "How much cash do I start with?",
-        a: (
-            <p>
-                Every participant is credited <strong className="text-phosphor">$3,000</strong> at signup. That figure
-                is also the basis for your return: the percentage on your Portfolio compares your current net worth —
-                cash plus holdings at live prices minus debt — against it.
-            </p>
-        ),
-    },
-    {
-        q: "How do loans affect the competition?",
-        a: (
-            <>
-                <p>Borrow up to $3,000 at any cash balance from Loans. You can have one loan at a time.
-                    Review the interest rate and total before confirming. Rate changes only affect new loans.</p>
-                <p>Repay early or keep the full amount in cash for automatic repayment after 15 trading minutes.
-                    You get a reminder every five minutes. The clock pauses when the market closes.</p>
-                <p>If you are short, the timer goes negative. You can keep trading and repay manually.
-                    We retry every 15 trading minutes. Each failed retry doubles the interest, leaving principal unchanged.</p>
-                <p>The highest net worth wins after subtracting unpaid principal and interest.</p>
-            </>
-        ),
-    },
-    {
-        q: "How do stock prices move?",
-        a: (
-            <p>
-                Developments can move stock prices every second for up to two and a half minutes.
-                Changes on the board are measured from the opening price. On Trade, choose a chart range
-                to see how the price moved over that period.
-            </p>
-        ),
-    },
-    {
-        q: "What does Open or Closed mean in the top bar?",
-        a: (
-            <p>
-                It is the market's trading state, set by an administrator. Orders are only accepted while the market is
-                open. The lamp beside it stays lit for as long as trading is live, so you can check without leaving the
-                page you are on.
-            </p>
-        ),
-    },
-    {
-        q: "How is profit and loss worked out?",
-        a: (
-            <>
-                <p>Two different figures, both on your Portfolio:</p>
-                <ul className="ml-4 list-outside list-disc space-y-1.5">
-                    <li>
-                        <strong className="text-phosphor">Per position</strong> — the live price against the price you
-                        paid, multiplied by the shares you hold. Unrealised until you sell.
-                    </li>
-                    <li>
-                        <strong className="text-phosphor">Return</strong> — your net worth after debt, against
-                        the $3,000 you started with.
-                    </li>
-                </ul>
-                <p>History lists every order you have filled, newest first, with the price each one filled at.</p>
-            </>
-        ),
-    },
+const topics = [
+    ["Trading", [
+        ["How do I buy or sell?", "Choose a stock in Market or Trade. Enter a whole number of shares. Check the estimated total and how much cash you’ll have left. Buy and Sell submit immediately at the current market price. Prices may change before the order goes through."],
+        ["What do Set buy max and Set sell max do?", "They set the share count. Set buy max uses your available cash at the current price. Set sell max uses the shares you own. You still need to press Buy or Sell to trade."],
+        ["Why can’t I trade?", "The market must be open. You need enough cash to buy, and you can only sell shares you own. If prices or balances are unavailable, retry the update first."],
+        ["How do I read price changes?", "The market compares prices with their opening price. The chart in Trade shows the change over the selected time range. Developments can move prices every second for up to two and a half minutes."],
+    ]],
+    ["Portfolio and scoring", [
+        ["How do I win?", "You start with $3,000 in simulated cash. The highest final net worth wins. Add your cash and the live value of your stocks, then subtract unpaid loans including interest."],
+        ["What does the gain on a stock mean?", "Your portfolio compares each stock’s current price with your most recent purchase price, multiplied by the shares you own. Your overall return compares net worth with your starting cash."],
+        ["Where can I check completed trades?", "History shows what you paid or received, the price per share and how your cash changed. Filter it by stock or order type."],
+    ]],
+    ["Loans", [
+        ["How much can I borrow?", "You can borrow up to $3,000 at any cash balance, one loan at a time. Check the rate and total due before accepting. Rate changes apply only to new loans."],
+        ["When do I repay?", "Repay early in Loans or keep enough cash for automatic collection after 15 trading minutes. You’ll get reminders every five trading minutes. Closing the market pauses the timer."],
+        ["What if I miss repayment?", "The timer turns negative and you can keep trading. We retry every 15 trading minutes. If a retry fails, the interest doubles. The amount you originally borrowed stays the same."],
+    ]],
 ];
 
-const UserHelp = () => (
-    <UserLayout title="Help">
-        <div className="mx-auto max-w-3xl space-y-6">
-            <Panel ticks>
-                <PanelHeader label="Common questions" />
-                <div>
-                    {FAQ.map(({ q, a }) => (
-                        <details key={q} className="group border-b border-phosphor/15 last:border-b-0">
-                            <summary
-                                className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5
-                                    font-term text-sm text-phosphor-bright transition-colors hover:bg-phosphor/5
-                                    focus-visible:bg-phosphor/5 [&::-webkit-details-marker]:hidden"
-                            >
-                                {q}
-                                <ChevronRight
-                                    aria-hidden="true"
-                                    className="size-4 shrink-0 text-phosphor-mid transition-transform group-open:rotate-90"
-                                />
+export default function UserHelp() {
+    return (
+        <UserLayout title="Help">
+            <div className="mx-auto max-w-3xl space-y-6">
+                <Panel ticks className="p-4 sm:p-5">
+                    <h2 className="section-title">Your first trade</h2>
+                    <ol className="mt-3 list-decimal space-y-2 pl-6 leading-relaxed marker:text-phosphor">
+                        <li>Read the latest <Link to="/user/developments" className="text-phosphor underline">development</Link>.</li>
+                        <li>Choose a stock in <Link to="/user" className="text-phosphor underline">Market</Link> and set your share count.</li>
+                        <li>Check the cost, then press Buy. See your shares in <Link to="/user/portfolio" className="text-phosphor underline">Portfolio</Link>.</li>
+                    </ol>
+                </Panel>
+                {topics.map(([title, questions]) => <section key={title}>
+                    <h2 className="section-title mb-3">{title}</h2>
+                    <Panel as="div" className="lines">
+                        {questions.map(([question, answer]) => <details key={question} className="group">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 hover:bg-phosphor/5 [&::-webkit-details-marker]:hidden">
+                                {question}<ChevronDown className="size-4 shrink-0 text-phosphor group-open:rotate-180" aria-hidden />
                             </summary>
-                            <div className="space-y-3 border-t border-phosphor/10 px-4 py-4 font-term text-xs leading-relaxed text-phosphor-mid">
-                                {a}
-                            </div>
-                        </details>
-                    ))}
-                </div>
-            </Panel>
-
-            <Panel>
-                <PanelHeader label="Still stuck" />
-                <div className="flex flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:gap-5">
-                    <HelpCircle className="size-5 shrink-0 text-phosphor-dim" strokeWidth={1.5} aria-hidden="true" />
-                    <p className="font-term text-xs leading-relaxed text-phosphor-mid">
-                        If the answer is not above, contact support at{" "}
-                        <a
-                            href="tel:03337298886"
-                            className="text-phosphor underline decoration-phosphor/40 underline-offset-4 transition-colors hover:decoration-phosphor"
-                        >
-                            0333-729-8886
-                        </a>
-                        .
-                    </p>
-                </div>
-            </Panel>
-        </div>
-    </UserLayout>
-);
-
-export default UserHelp;
+                            <p className="max-w-[72ch] px-4 pb-5 leading-relaxed text-phosphor-mid">{answer}</p>
+                        </details>)}
+                    </Panel>
+                </section>)}
+                <a href="tel:03337298886" className="inline-action"><Phone className="size-4" aria-hidden />Call support · 0333-729-8886</a>
+            </div>
+        </UserLayout>
+    );
+}

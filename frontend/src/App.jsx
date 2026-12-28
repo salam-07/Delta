@@ -1,3 +1,4 @@
+import ParticipantSession from "./components/user/ParticipantSession";
 import Navbar from "./components/Navbar";
 import SignUpPage from "./pages/SignUpPage";
 import LoginPage from "./pages/LoginPage";
@@ -92,8 +93,8 @@ const App = () => {
   }
 
   return (
-    <div className="delta-app flex h-screen w-full flex-col overflow-hidden">
-      <Navbar />
+    <div className="delta-app flex h-dvh w-full flex-col overflow-hidden">
+      {admin && <Navbar />}
 
       <div className="min-h-0 flex-1">
         <Routes>
@@ -121,21 +122,23 @@ const App = () => {
           <Route path="/admin/display" element={admin ? <AdminDisplay /> : <Navigate to="/" />} />
 
 
-          <Route path="/user" element={user ? <UserHome /> : <Navigate to="/" />} />
-          <Route path="/user/portfolio" element={user ? <UserPortfolio /> : <Navigate to="/" />} />
-          <Route path="/user/loans" element={user ? <UserLoans /> : <Navigate to="/" />} />
-          <Route path="/user/trade" element={user ? <UserTrade /> : <Navigate to="/" />} />
-          <Route path="/user/developments" element={user ? <UserDevelopments /> : <Navigate to="/" />} />
-          <Route path="/user/developments/:devId" element={user ? <UserDevelopmentView /> : <Navigate to="/" />} />
-          <Route path="/user/history" element={user ? <UserHistory /> : <Navigate to="/" />} />
-          <Route path="/user/help" element={user ? <UserHelp /> : <Navigate to="/" />} />
+          <Route element={user ? <ParticipantSession /> : <Navigate to="/" />}>
+            <Route path="/user" element={<UserHome />} />
+            <Route path="/user/portfolio" element={<UserPortfolio />} />
+            <Route path="/user/loans" element={<UserLoans />} />
+            <Route path="/user/trade" element={<UserTrade />} />
+            <Route path="/user/developments" element={<UserDevelopments />} />
+            <Route path="/user/developments/:devId" element={<UserDevelopmentView />} />
+            <Route path="/user/history" element={<UserHistory />} />
+            <Route path="/user/help" element={<UserHelp />} />
+          </Route>
 
           <Route path="*" element={<Navigate to="/" />} />
 
         </Routes>
       </div>
 
-      <Toaster position="bottom-right" toastOptions={TOAST_OPTIONS} />
+      <Toaster position={user ? "top-center" : "bottom-right"} toastOptions={TOAST_OPTIONS} />
     </div>
   );
 };

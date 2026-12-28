@@ -25,6 +25,16 @@ In-app reminders appear every five trading minutes. Delta collects the full paym
 
 The highest net worth wins. Net worth equals cash plus holdings at live prices minus outstanding principal and interest. Analytics reports outstanding and overdue balances, repayments and interest collected.
 
+## Dividends
+
+In **Admin → Stocks**, enter a dollar amount per share and select **Send dividend**. For example, 20 shares at $0.25 add $5.00 to cash and net worth. Holders receive an in-app notice, including on their next sign-in if they were offline. Dividends leave the stock price and trade counts unchanged. They can be sent while trading is open or paused, until Market End.
+
+## Ending a competition
+
+**Close market** pauses trading and the loan clock. **Market End** in the admin overview is permanent after confirmation. It stops signups and trading, freezes prices at their current values, collects loan payments already due and saves each participant’s result. The market cannot reopen. Run a single backend process per competition so the order queue and price scheduler share the same cutoff.
+
+Participants see a private performance card when the competition ends or when they next sign in. They can reopen it with **View performance card**. Administrators can select **Performance card** under **Participants**. Both views download a 1200 × 1500 PNG. Profit or loss uses the $3,000 starting balance. Total traded adds the dollar value of all buys and sells. The end date on the card uses UTC.
+
 ## Development price targets
 
 Choose a target and speed for each affected stock when drafting or editing a development. Immediate takes 10 seconds, Fast takes 30 seconds, Normal takes 90 seconds and Slow takes 150 seconds. Normal is the default for existing drafts.

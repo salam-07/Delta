@@ -13,9 +13,17 @@ export function priceWrite(work) {
 }
 
 let timer;
+let frozen = false;
+
+export async function freezePrices() {
+    frozen = true;
+    clearTimeout(timer);
+    await Stock.updateMany({ movement: { $exists: true } }, { $unset: { movement: 1 } });
+}
+
 function wakeAt(at) {
     clearTimeout(timer);
-    if (!at) return;
+    if (!at || frozen) return;
     timer = setTimeout(() => {
         priceWrite(async () => {
             await advancePrices();
@@ -63,6 +71,7 @@ export async function stopMoves(developmentId) {
 }
 
 export async function advancePrices(now = Date.now()) {
+    if (frozen) return;
     const due = await Stock.find({ "movement.nextAt": { $lte: now } }).select("+movement").lean();
     if (!due.length) return;
 

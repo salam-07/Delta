@@ -1,61 +1,47 @@
 import { Server } from "socket.io";
 import http from "http";
 import express from "express";
+import cookieParser from "cookie-parser";
+import jwt from "jsonwebtoken";
 
 const app = express();
 const server = http.createServer(app);
 
 const io = new Server(server, {
     cors: {
-        origin: ["http://localhost:5173"]
+        origin: ["http://localhost:5173"],
+        credentials: true
     },
-    credentials: true
-}
-);
+});
 
-// Helper function to get socket ID by user ID
-export function getUserSocketId(userId) {
-    return userSocketMap[userId];
-}
-
-const userSocketMap = {}; // userId -> socketId mapping
+// A signed session owns the room. Every open tab gets the refresh signal,
+// while balances and dividend amounts stay on the authenticated account API.
+const online = new Set();
+const cookies = cookieParser();
+io.use((socket, next) => cookies(socket.request, {}, next));
 
 io.on("connection", (socket) => {
-    console.log("User connected:", socket.id);
-
-    const userId = socket.handshake.query.userId;
-    if (userId && userId !== "undefined") {
-        userSocketMap[userId] = socket.id;
-        console.log(`User ${userId} mapped to socket ${socket.id}`);
+    let userId;
+    try {
+        userId = jwt.verify(socket.request.cookies.jwt, process.env.JWT_SECRET).userId;
+    } catch {
+        return;
     }
-
-    // Emit updated online users list to all clients
-    io.emit("getOnlineUsers", Object.keys(userSocketMap));
-
-    // Handle user disconnection
+    const room = `account:${userId}`;
+    socket.join(room);
+    online.add(userId);
+    io.emit("getOnlineUsers", [...online]);
     socket.on("disconnect", () => {
-        console.log("User disconnected:", socket.id);
-
-        // Find and remove user from mapping
-        for (const [uid, socketId] of Object.entries(userSocketMap)) {
-            if (socketId === socket.id) {
-                delete userSocketMap[uid];
-                console.log(`User ${uid} disconnected`);
-                break;
-            }
+        if (!io.sockets.adapter.rooms.has(room)) {
+            online.delete(userId);
+            io.emit("getOnlineUsers", [...online]);
         }
-
-        // Emit updated online users list to all remaining clients
-        io.emit("getOnlineUsers", Object.keys(userSocketMap));
     });
 });
 
 // Helper function to emit to specific user
 export function emitToUser(userId, event, data) {
-    const socketId = getUserSocketId(userId);
-    if (socketId) {
-        io.to(socketId).emit(event, data);
-    }
+    io.to(`account:${userId}`).emit(event, data);
 }
 
 // Helper function to emit to all users

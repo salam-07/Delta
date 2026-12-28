@@ -1,25 +1,14 @@
-import { useEffect } from "react";
 import UserDevTable from "../../components/user/UserDevTable";
+import { Refresh } from "../../components/user/ParticipantTools";
 import UserLayout from "../../layouts/UserLayout";
 import { useMarketStore } from "../../store/useMarketStore";
 
-const UserDevelopments = () => {
-    const { fetchAllDev, devs, isDevsLoading } = useMarketStore();
-
-    useEffect(() => {
-        fetchAllDev();
-    }, [fetchAllDev]);
-
+export default function UserDevelopments() {
+    const loading = useMarketStore(s => s.isDevsLoading);
+    const refresh = useMarketStore(s => s.fetchAllDev);
     return (
-        <UserLayout title="Developments">
-            <UserDevTable
-                devs={devs}
-                isLoading={isDevsLoading}
-                onRefresh={fetchAllDev}
-                title="The wire"
-            />
+        <UserLayout title="Developments" actions={<Refresh busy={loading} onClick={refresh} />}>
+            <UserDevTable />
         </UserLayout>
     );
-};
-
-export default UserDevelopments;
+}

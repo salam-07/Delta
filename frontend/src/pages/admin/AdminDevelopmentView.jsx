@@ -22,7 +22,7 @@ const AdminDevelopmentView = () => {
     const { devId } = useParams();
 
     const { postDev, postingDevId } = useAdminStore();
-    const { fetchDevAsAdmin, dev, isDevLoading } = useMarketStore();
+    const { endedAt, fetchDevAsAdmin, dev, isDevLoading } = useMarketStore();
 
     useEffect(() => {
         if (devId) fetchDevAsAdmin(devId);
@@ -74,7 +74,7 @@ const AdminDevelopmentView = () => {
     return (
         <AdminLayout title="Development" actions={backToQueue}>
             <div className="mx-auto max-w-3xl space-y-6">
-                <Panel>
+                {!endedAt && <Panel>
                     <PanelHeader label="Publish state">
                         <StatusPill tone={dev.posted ? "live" : "draft"}>
                             {dev.posted ? "Published" : "Draft"}
@@ -97,7 +97,7 @@ const AdminDevelopmentView = () => {
                             {dev.posted ? "Withdraw" : "Publish"}
                         </Button>
                     </div>
-                </Panel>
+                </Panel>}
 
                 {moves.length > 0 ? (
                     <Panel>

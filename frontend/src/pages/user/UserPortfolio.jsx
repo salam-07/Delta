@@ -1,271 +1,106 @@
 import { Link } from "react-router-dom";
-import { PieChart, RefreshCw } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import LoanClock from "../../components/user/LoanClock";
 import UserLayout from "../../layouts/UserLayout";
 import { useTradeStore } from "../../store/useTradeStore";
 import { useMarketStore } from "../../store/useMarketStore";
-import { Panel, PanelHeader } from "../../components/ui/Panel";
-import { Button } from "../../components/ui/Button";
-import { Change, Readout, ReadoutStrip } from "../../components/ui/Readout";
-import { EmptyState, SkeletonRows, SkeletonValue } from "../../components/ui/Feedback";
-import { count, money, signedMoney } from "../../lib/format";
+import { Panel } from "../../components/ui/Panel";
+import { SkeletonRows } from "../../components/ui/Feedback";
+import { Notice, Refresh } from "../../components/user/ParticipantTools";
+import { count, money, signedMoney, signedPercent } from "../../lib/format";
 
-/**
- * What the participant owns and what it is worth right now.
- *
- * The position summary is one ruled strip rather than a wall of hero numbers:
- * net worth only means something next to the cash and holdings that make it up,
- * and the return that follows from them, so all four are read in one sweep.
- */
-const UserPortfolio = () => {
-    const {
-        portfolio,
-        balance,
-        refreshAccount,
-        debt,
-        loan,
-        terms,
-        getNetWorth,
-        getPortfolioValue,
-        getProfitLoss,
-        getProfitLossPercentage,
-    } = useTradeStore();
-
-    const { stocks, fetchAllStocks, isStocksLoading } = useMarketStore();
-    const isLoading = !terms || isStocksLoading;
-
-    const portfolioValue = getPortfolioValue();
-    const netWorth = getNetWorth();
-    const profitLoss = getProfitLoss();
-    const profitLossPercentage = getProfitLossPercentage();
-
-    /** A holding valued at the live market price, not the price it was bought at. */
-    const position = (holding) => {
-        const stock = stocks.find((s) => s.ticker === holding.ticker);
-        const currentPrice = stock ? parseFloat(stock.price) : null;
-        const buyPrice = parseFloat(holding.tradePrice) || 0;
-        const quantity = parseFloat(holding.amount) || 0;
-        const invested = buyPrice * quantity;
-        const marketValue = currentPrice === null ? null : currentPrice * quantity;
-        const gain = marketValue === null ? null : marketValue - invested;
-
-        return {
-            name: stock?.name ?? null,
-            currentPrice,
-            buyPrice,
-            quantity,
-            marketValue,
-            gain,
-            gainPercent: gain === null || invested <= 0 ? null : (gain / invested) * 100,
-        };
-    };
-
-    const handleRefresh = () => {
-        refreshAccount();
-        fetchAllStocks();
-    };
-
-    const refresh = (
-        <Button size="sm" variant="ghost" onClick={handleRefresh} disabled={isLoading}>
-            <RefreshCw className={`size-3 shrink-0 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Refresh
-        </Button>
-    );
-
+function Holdings({ portfolio, stocks, ready, value }) {
+    const byTicker = new Map(stocks.map(stock => [stock.ticker, stock]));
     return (
-        <UserLayout title="Portfolio" actions={refresh}>
-            <div className="space-y-6">
-                <Panel ticks>
-                    <PanelHeader label="Position" />
-                    <ReadoutStrip cols={4}>
-                        <Readout
-                            label="Net worth"
-                            value={isLoading ? <SkeletonValue className="w-28" /> : money(netWorth)}
-                            note="Assets minus debt"
-                            tone="accent"
-                            size="lg"
-                        />
-                        <Readout
-                            label="Cash"
-                            value={isLoading ? <SkeletonValue className="w-24" /> : money(balance)}
-                            note="Available to trade"
-                        />
-                        <Readout
-                            label="Holdings"
-                            value={isLoading ? <SkeletonValue className="w-24" /> : money(portfolioValue)}
-                            note={`${count(portfolio.length)} ${portfolio.length === 1 ? "position" : "positions"}`}
-                        />
-                        <Readout
-                            label="Return"
-                            value={
-                                isLoading ? (
-                                    <SkeletonValue className="w-24" />
-                                ) : (
-                                    <Change
-                                        absolute={profitLoss}
-                                        percent={profitLossPercentage}
-                                        size="lg"
-                                    />
-                                )
-                            }
-                            note="Against starting cash"
-                        />
-                    </ReadoutStrip>
-                </Panel>
-
-                <Panel>
-                    <PanelHeader label="Loans">
-                        <Button as={Link} to="/user/loans" size="sm">{loan ? "View loan" : "Quick loan"}</Button>
-                    </PanelHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 font-term text-xs text-phosphor-mid">
-                        <span>Outstanding debt <strong className="ml-2 text-base text-phosphor-bright">{terms ? money(debt) : "—"}</strong></span>
-                        {loan ? (
-                            <>
-                                <span>{money(loan.principal)} borrowed + {money(debt - loan.principal)} interest</span>
-                                <span className="text-phosphor-bright">
-                                    {loan.status === "overdue" ? "Overdue" : "Due in"} <LoanClock loan={loan} />
-                                    {balance < debt && <span className="text-signal-down"> · {money(debt - balance)} short</span>}
-                                </span>
-                            </>
-                        ) : terms && <span>No outstanding loan</span>}
+        <Panel>
+            <div className="section-bar">
+                <h2 className="section-title">Your stocks · {portfolio.length}</h2>
+                <Link className="inline-action" to="/user">Find stocks <ArrowUpRight className="size-4" aria-hidden /></Link>
+            </div>
+            {!ready ? <SkeletonRows rows={3} /> : !portfolio.length ?
+                <Notice title="You don’t own shares yet" to="/user" action="Browse the market">Buy your first share to track its value here.</Notice> :
+                <>
+                    <ul className="lines">
+                        {portfolio.map(item => {
+                            const stock = byTicker.get(item.ticker);
+                            const total = stock ? stock.price * item.amount : 0;
+                            const cost = item.amount * item.tradePrice;
+                            const gain = Math.round((total - cost) * 100) / 100;
+                            return (
+                                <li key={item.ticker} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-8">
+                                    <div className="min-w-0">
+                                        <strong>{item.ticker}</strong>
+                                        <span className="ml-2 text-xs text-phosphor-mid">{count(item.amount)} {item.amount === 1 ? "share" : "shares"}</span>
+                                        <p className="truncate text-xs text-phosphor-mid">{stock?.name ?? "No longer listed"}</p>
+                                    </div>
+                                    {stock && <div className="text-right md:col-start-2">
+                                        <strong className="text-base">{money(total)}</strong>
+                                        <p className={`text-xs ${gain === 0 ? "text-phosphor-mid" : gain > 0 ? "gain" : "loss"}`}>
+                                            {signedMoney(gain)} {cost > 0 && `(${signedPercent(gain / cost * 100)})`}
+                                        </p>
+                                    </div>}
+                                    <div className="col-start-1 text-xs leading-relaxed text-phosphor-mid md:col-span-2">
+                                        Last buy {money(item.tradePrice)}{stock && <span className="block min-[480px]:ml-5 min-[480px]:inline">Now {money(stock.price)}</span>}
+                                    </div>
+                                    {stock && <Link to={`/user/trade?stock=${stock._id}`} className="inline-action justify-self-end md:col-start-3 md:row-span-2 md:row-start-1">
+                                        Trade {item.ticker}<ChevronRight className="size-4" aria-hidden />
+                                    </Link>}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    <div className="section-bar !border-b-0 border-t border-phosphor/20 bg-ink-raised">
+                        <span>Holdings value</span><strong>{money(value)}</strong>
                     </div>
-                </Panel>
+                </>}
+        </Panel>
+    );
+}
 
-                <Panel>
-                    <PanelHeader label="Holdings">
-                        <span className="font-term text-[11px] text-phosphor-mid">
-                            {count(portfolio.length)} {portfolio.length === 1 ? "position" : "positions"}
-                        </span>
-                    </PanelHeader>
-
-                    {isLoading && portfolio.length === 0 ? (
-                        <SkeletonRows rows={4} />
-                    ) : portfolio.length === 0 ? (
-                        <EmptyState
-                            icon={PieChart}
-                            label="No holdings yet"
-                            description="Stocks you own appear here at their live value."
-                            action={
-                                <Button as={Link} to="/user/trade" variant="primary">
-                                    Place an order
-                                </Button>
-                            }
-                        />
-                    ) : (
-                        <>
-                            {/* Table — md and up */}
-                            <div className="hidden md:block">
-                                <table className="w-full">
-                                    <caption className="sr-only">
-                                        Your holdings with cost, live price, market value and profit or loss
-                                    </caption>
-                                    <thead>
-                                        <tr className="border-b border-phosphor/20 bg-ink-raised">
-                                            <th scope="col" className="px-4 py-2 text-left font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                Stock
-                                            </th>
-                                            <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                Shares
-                                            </th>
-                                            <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                Cost
-                                            </th>
-                                            <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                Price
-                                            </th>
-                                            <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                Value
-                                            </th>
-                                            <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                P&amp;L
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {portfolio.map((holding, index) => {
-                                            const p = position(holding);
-                                            return (
-                                                <tr key={`${holding.ticker}-${index}`} className="data-row">
-                                                    <td className="px-4 py-3">
-                                                        <span className="border border-phosphor/30 bg-phosphor/10 px-1.5 py-0.5 font-term text-xs text-phosphor">
-                                                            {holding.ticker}
-                                                        </span>
-                                                        <span className="mt-1 block max-w-[14rem] truncate font-term text-xs text-phosphor-mid">
-                                                            {p.name ?? "No longer listed"}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
-                                                        {count(p.quantity)}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-term text-sm text-phosphor-mid">
-                                                        {money(p.buyPrice)}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
-                                                        {p.currentPrice === null ? "—" : money(p.currentPrice)}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
-                                                        {p.marketValue === null ? "—" : money(p.marketValue)}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right text-xs">
-                                                        <Change absolute={p.gain} percent={p.gainPercent} />
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            {/* Stacked rows — below md */}
-                            <ul className="md:hidden">
-                                {portfolio.map((holding, index) => {
-                                    const p = position(holding);
-                                    return (
-                                        <li
-                                            key={`${holding.ticker}-${index}`}
-                                            className="border-b border-phosphor/15 px-4 py-3.5 last:border-b-0"
-                                        >
-                                            <div className="flex items-baseline justify-between gap-3">
-                                                <span className="border border-phosphor/30 bg-phosphor/10 px-1.5 py-0.5 font-term text-xs text-phosphor">
-                                                    {holding.ticker}
-                                                </span>
-                                                <span className="font-term text-base text-phosphor-bright">
-                                                    {p.marketValue === null ? "—" : money(p.marketValue)}
-                                                </span>
-                                            </div>
-                                            <div className="mt-1.5 flex items-baseline justify-between gap-3">
-                                                <span className="min-w-0 truncate font-term text-xs text-phosphor-mid">
-                                                    {count(p.quantity)} @ {money(p.buyPrice)} → {p.currentPrice === null ? "—" : money(p.currentPrice)}
-                                                </span>
-                                                <Change
-                                                    absolute={p.gain}
-                                                    percent={p.gainPercent}
-                                                    className="shrink-0 text-xs"
-                                                />
-                                            </div>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-
-                            <div className="flex items-baseline justify-between gap-4 border-t border-phosphor/25 bg-ink-raised px-4 py-3">
-                                <span className="font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                    Total holdings value
-                                </span>
-                                <span className="font-term text-sm text-phosphor-bright">{money(portfolioValue)}</span>
-                            </div>
-                        </>
-                    )}
-                </Panel>
-
-                <p className="font-term text-[11px] leading-relaxed text-phosphor-mid">
-                    Cost is the price paid per share. P&amp;L compares it against the live market price and is
-                    unrealised until the position is sold. {signedMoney(profitLoss)} is your return across the whole
-                    account after subtracting debt.
-                </p>
+export default function UserPortfolio() {
+    const { portfolio, balance, refreshAccount, debt, loan, terms, accountError,
+        getNetWorth, getPortfolioValue, getProfitLoss, getProfitLossPercentage } = useTradeStore();
+    const { endedAt, stocks, fetchAllStocks, isStocksLoading, stocksError } = useMarketStore();
+    const ready = terms && !accountError && !stocksError && (!isStocksLoading || stocks.length > 0);
+    const value = getPortfolioValue();
+    const gain = getProfitLoss();
+    return (
+        <UserLayout title="Portfolio" actions={<Refresh busy={isStocksLoading} onClick={() => { refreshAccount(); fetchAllStocks(); }} />}>
+            <div className="grid items-start gap-5 min-[960px]:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[23rem_minmax(0,1fr)]">
+                <div className="space-y-5">
+                    <Panel ticks>
+                        <div className="section-bar">
+                            <h2 className="section-title">Net worth</h2>
+                            <strong className="text-xl tracking-tight text-phosphor">{ready ? money(getNetWorth()) : "—"}</strong>
+                        </div>
+                        <dl className="lines px-4">
+                            <div><dt>Cash</dt><dd>{ready ? money(balance) : "—"}</dd></div>
+                            <div><dt>Stocks</dt><dd>{ready ? signedMoney(value) : "—"}</dd></div>
+                            <div><dt>Debt with interest</dt><dd className={debt ? "loss" : ""}>{ready ? money(-debt || 0) : "—"}</dd></div>
+                            <div><dt>Since you started</dt><dd className={gain > 0 ? "gain" : gain < 0 ? "loss" : ""}>
+                                {ready ? `${signedMoney(gain)} (${signedPercent(getProfitLossPercentage())})` : "—"}
+                            </dd></div>
+                        </dl>
+                    </Panel>
+                    <Panel>
+                        <div className="section-bar !border-b-0">
+                            <h2 className="text-sm">{loan && endedAt ? "Final debt" : loan ? <>Loan {loan.status === "overdue" ? "overdue" : "due in"} <LoanClock loan={loan} /></> : terms ? "No active loan" : "Loans"}</h2>
+                            <Link to="/user/loans" className="inline-action">{loan && !endedAt ? "Manage" : "View loans"}<ChevronRight className="size-4" aria-hidden /></Link>
+                        </div>
+                        {loan && <div className="px-4 pb-4 text-[13px] leading-relaxed text-phosphor-mid">
+                            {money(loan.principal)} borrowed + {money(debt - loan.principal)} interest
+                            {!endedAt && balance < debt && <p className="loss">{money(debt - balance)} more cash needed</p>}
+                        </div>}
+                    </Panel>
+                </div>
+                <div className="min-w-0 space-y-3">
+                    <Holdings portfolio={portfolio} stocks={stocks} ready={ready} value={value} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        {portfolio.length > 0 && <p className="text-xs text-phosphor-mid">Stock gains compare the current price with your last buy.</p>}
+                        <Link to="/user/history" className="inline-action">Trade history <ChevronRight className="size-4" aria-hidden /></Link>
+                    </div>
+                </div>
             </div>
         </UserLayout>
     );
-};
-
-export default UserPortfolio;
+}

@@ -3,45 +3,23 @@ import { Link } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useMarketStore } from "../store/useMarketStore";
-import { useTradeStore } from "../store/useTradeStore";
 import { Lamp } from "./ui/Feedback";
-import { clockTime, compactMoney, money } from "../lib/format";
+import { clockTime } from "../lib/format";
 
 /**
- * The application's status bar — sibling to the landing terminal's own chrome:
+ * The administrator's status bar:
  * identity on the left, live session state on the right, one hairline below.
- *
- * It is the only persistent bar in the product. Market state and a participant's
- * cash and net worth are session facts, not page facts, so they live here and
- * stay on screen while pages change beneath them.
  */
-const AccountFigure = ({ label, value }) => {
-    const amount = value == null ? "——" : money(value);
-    return (
-        <span className="flex flex-col items-end gap-0.5 leading-tight md:flex-row md:items-baseline md:gap-2">
-            <span className="text-signal-cyanDim">{label}</span>
-            <span title={amount} className="text-[11px] tracking-normal text-phosphor-bright sm:text-xs">
-                {amount.length > 11 ? (
-                    <><span className="sm:hidden">{compactMoney(value)}</span><span className="hidden sm:inline">{amount}</span></>
-                ) : amount}
-            </span>
-        </span>
-    );
-};
-
 const Navbar = () => {
-    const { logout, authUser, isAdmin } = useAuthStore();
-    const { marketOpen, isStocksLoading } = useMarketStore();
-    const { balance, getNetWorth, terms } = useTradeStore();
+    const { logout, authUser } = useAuthStore();
+    const endedAt = useMarketStore(state => state.endedAt);
+    const marketOpen = useMarketStore(state => state.marketOpen);
     const [now, setNow] = useState(clockTime);
 
     useEffect(() => {
         const id = setInterval(() => setNow(clockTime()), 1000);
         return () => clearInterval(id);
     }, []);
-
-    const isParticipant = Boolean(authUser) && !isAdmin;
-    const netWorth = getNetWorth();
 
     return (
         <header className="z-40 h-12 md:h-10 shrink-0 border-b border-phosphor/35 bg-ink">
@@ -52,27 +30,20 @@ const Navbar = () => {
                     aria-label="Delta home"
                 >
                     <img src="/logo.svg" alt="" className="size-4 shrink-0" />
-                    <span className={`font-board text-[16px] tracking-cell text-phosphor ${isParticipant ? "hidden lg:inline" : ""}`}>DELTA</span>
+                    <span className="font-board text-[16px] tracking-cell text-phosphor">DELTA</span>
                 </Link>
                 <span className="hidden text-phosphor-dim lg:inline" aria-hidden="true">
                     |
                 </span>
                 <span className="hidden truncate text-phosphor-mid lg:inline">
-                    {isAdmin ? "Market Control" : "Trading Simulation"}
+                    Market Control
                 </span>
 
                 <div className="ml-auto flex items-center gap-2 min-[370px]:gap-4 sm:gap-5">
-                    {isParticipant ? (
-                        <>
-                            <AccountFigure label="Cash" value={terms ? balance : null} />
-                            <AccountFigure label="Net worth" value={terms && !isStocksLoading ? netWorth : null} />
-                        </>
-                    ) : null}
-
                     <span className="flex items-center gap-1.5">
                         <Lamp on={marketOpen} />
                         <span className={marketOpen ? "text-signal-up" : "text-signal-down"}>
-                            {marketOpen ? "Open" : "Closed"}
+                            {endedAt ? "Ended" : marketOpen ? "Open" : "Closed"}
                         </span>
                     </span>
 

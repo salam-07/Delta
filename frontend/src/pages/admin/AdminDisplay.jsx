@@ -29,7 +29,7 @@ const BOARD_SIZE = 10;
  * product because the viewing distance is metres, not centimetres.
  */
 const AdminDisplay = () => {
-    const { stocks, fetchAllStocks, marketOpen, fetchMarketStatus } = useMarketStore();
+    const { stocks, fetchAllStocks, marketOpen, endedAt, fetchMarketStatus } = useMarketStore();
     const { users, getAllUsers } = useAdminStore();
     const { onlineUsers } = useSocketStore();
 
@@ -46,17 +46,18 @@ const AdminDisplay = () => {
 
     useEffect(() => {
         fetchAllStocks();
-        getAllUsers();
-    }, [fetchAllStocks, getAllUsers, marketOpen]);
+        if (!endedAt) getAllUsers();
+    }, [fetchAllStocks, getAllUsers, marketOpen, endedAt]);
 
     // Balances and holdings change when anyone trades, and no socket event
     // carries that. This used to be an effect keyed on `stocks`, which re-read
     // the whole roster on every broadcast price tick and still missed trades
     // that moved no price. A plain interval does the job and is predictable.
     useEffect(() => {
+        if (endedAt) return;
         const poll = setInterval(getAllUsers, ROSTER_POLL);
         return () => clearInterval(poll);
-    }, [getAllUsers]);
+    }, [getAllUsers, endedAt]);
 
     // `stocks.sort()` sorts in place, so this used to reorder the store's own
     // array — and with it the market board every other page reads from.
@@ -95,7 +96,7 @@ const AdminDisplay = () => {
                 <span className="flex items-center gap-2.5 font-term text-xl uppercase tracking-label">
                     <Lamp on={marketOpen} />
                     <span className={marketOpen ? "text-signal-up" : "text-signal-down"}>
-                        {marketOpen ? "Market open" : "Market closed"}
+                        {endedAt ? "Market ended" : marketOpen ? "Market open" : "Market closed"}
                     </span>
                 </span>
 
@@ -180,7 +181,7 @@ const AdminDisplay = () => {
                     )}
                 </section>
 
-                <section className="flex min-h-0 shrink-0 flex-col border-t border-phosphor/20 xl:w-[26rem] xl:border-t-0">
+                {!endedAt && <section className="flex min-h-0 shrink-0 flex-col border-t border-phosphor/20 xl:w-[26rem] xl:border-t-0">
                     <h2 className="shrink-0 border-b border-phosphor/20 px-6 py-2.5 font-term text-sm uppercase tracking-label text-phosphor-mid">
                         Standings by net worth
                     </h2>
@@ -211,7 +212,7 @@ const AdminDisplay = () => {
                             ))}
                         </ol>
                     )}
-                </section>
+                </section>}
             </div>
         </div>
     );

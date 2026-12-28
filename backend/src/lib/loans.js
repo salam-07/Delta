@@ -22,10 +22,13 @@ export async function marketClock() {
         await Market.updateOne({ _id: market._id, isOpen: true, openedAt: null }, { openedAt: new Date() });
         market = await Market.findById(market._id).lean();
     }
-    return { isOpen: Boolean(market?.isOpen), time: tradingTime(market), rate: market?.loanRate ?? DEFAULT_LOAN_RATE };
+    return {
+        isOpen: Boolean(market?.isOpen), time: tradingTime(market), rate: market?.loanRate ?? DEFAULT_LOAN_RATE,
+        endedAt: market?.endedAt ?? null, resultsReady: Boolean(market?.resultsReady),
+    };
 }
 
-export async function changeMarketStatus(isOpen) {
+export async function changeMarketStatus(isOpen, final = false) {
     const now = new Date();
     return Market.findOneAndUpdate({}, [{
         $set: {
@@ -37,6 +40,7 @@ export async function changeMarketStatus(isOpen) {
                 ],
             },
             openedAt: isOpen ? now : null,
+            ...(final ? { endedAt: now, resultsReady: false } : {}),
         },
     }], { upsert: true, new: true }).lean();
 }
@@ -47,9 +51,12 @@ export function accountView(user, clock) {
         _id: user._id,
         revision: user.__v ?? 0,
         balance: user.balance,
+        pendingDividends: user.pendingDividends ?? [],
         portfolio: user.portfolio,
         terms: { ...TERMS, rate: clock.rate },
         marketOpen: clock.isOpen,
+        endedAt: clock.endedAt,
+        resultsReady: clock.resultsReady,
         debt: loan?.repayment ?? 0,
         loan: loan ? {
             ...loan,
@@ -98,6 +105,7 @@ export function dueUpdate(user, time) {
 }
 
 export async function settleIfDue(user, clock) {
+    if (clock.resultsReady) return user;
     while (user) {
         const update = dueUpdate(user, clock.time);
         if (!update) break;
@@ -112,10 +120,12 @@ export async function settleIfDue(user, clock) {
 // synchronously, so there is no grace period between sweeps.
 export async function settleDueLoans() {
     const clock = await marketClock();
+    if (clock.resultsReady) return false;
     const due = await User.find({
         "loan.nextCheckMs": { $lte: clock.time },
     }).select("balance loan __v").lean();
     await Promise.all(due.map(user => settleIfDue(user, clock)));
+    return !clock.endedAt;
 }
 
 export async function loadAccount(req, res, next) {

@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 // signup route
 export const signup = async (req, res) => {
 
-    const { fullName, email, password, role } = req.body; // takes name, email and password
+    const { fullName, email, password } = req.body;
     try {
         // validation checks
 
@@ -36,7 +36,7 @@ export const signup = async (req, res) => {
                 fullName: fullName,
                 email: email,
                 password: hashedPassword,
-                role: role
+                role: "user"
             }
         );
 

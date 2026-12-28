@@ -4,11 +4,12 @@ import express from "express";
 import { checkAuth, login, logout, signup, checkAdmin } from "../controllers/auth.controller.js";
 // protected route checking
 import { protectRoute } from "../middleware/auth.middleware.js";
+import { marketAction } from "../lib/marketEnd.js";
 
 const router = express.Router();
 
 // authentication routes
-router.post("/signup", signup);
+router.post("/signup", marketAction(signup));
 router.post("/login", login);
 router.post("/logout", logout);
 

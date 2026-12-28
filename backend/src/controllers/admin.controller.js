@@ -284,7 +284,7 @@ export const postDevelopment = async (req, res) => {
 export const showUsers = async (req, res) => {
     try {
         await settleDueLoans();
-        const users = await User.find({ role: { $ne: "admin" } }).select("-password -loanHistory").lean();
+        const users = await User.find({ role: { $ne: "admin" } }).select("-password -loanHistory -pendingDividends").lean();
         res.json(users.map(({ loan, ...user }) => ({
             ...user, debt: loan?.repayment ?? 0, overdue: loan?.status === "overdue",
         })));

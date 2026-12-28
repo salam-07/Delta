@@ -1,3 +1,4 @@
+import { useMarketStore } from "../../store/useMarketStore";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useAdminStore } from "../../store/useAdminStore";
@@ -19,6 +20,7 @@ const EMPTY = { ticker: "", name: "", price: "" };
 const AdminStocks = () => {
     const { createStock, creatingStock } = useAdminStore();
 
+    const endedAt = useMarketStore(s => s.endedAt);
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState(EMPTY);
 
@@ -55,7 +57,7 @@ const AdminStocks = () => {
     return (
         <AdminLayout
             title="Stocks"
-            actions={
+            actions={!endedAt &&
                 <Button variant={showForm ? "ghost" : "primary"} size="sm" onClick={() => (showForm ? close() : setShowForm(true))}>
                     {showForm ? (
                         <X className="size-3 shrink-0" aria-hidden="true" />
@@ -67,7 +69,7 @@ const AdminStocks = () => {
             }
         >
             <div className="space-y-6">
-                {showForm ? (
+                {!endedAt && showForm ? (
                     <Panel ticks>
                         <PanelHeader label="New listing" />
                         <form onSubmit={handleSubmit} className="space-y-5 px-4 py-5">
@@ -121,7 +123,7 @@ const AdminStocks = () => {
                     </Panel>
                 ) : null}
 
-                <AdminStockTable title="Listings" />
+                <AdminStockTable title="Listings" showActions={!endedAt} showDeleteColumn={!endedAt} />
             </div>
         </AdminLayout>
     );

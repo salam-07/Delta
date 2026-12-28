@@ -17,7 +17,7 @@ const STARTING_CASH = 3000;
 
 const emptyAccount = {
     balance: 0, portfolio: [], loan: null, loanHistory: [], debt: 0, terms: null,
-    revision: -1, accountError: false, isUpdatingLoan: false,
+    revision: -1, accountError: false, isUpdatingLoan: false, pendingDividends: [],
 };
 
 let session = 0;
@@ -26,6 +26,7 @@ export const useTradeStore = create((set, get) => ({
     // State
     ...emptyAccount,
     tradeHistory: [],
+    historyError: false,
     portfolioStock: null,
 
     // Loading states
@@ -42,7 +43,7 @@ export const useTradeStore = create((set, get) => ({
                 amount: Number(amount)
             });
 
-            toast.success(`Successfully bought ${amount} shares of ${ticker}`);
+            toast.success(`Bought ${amount} ${ticker} at ${money(res.data.tradePrice)} · ${money(res.data.total)} total`);
 
             // Play success sound effect
             playTradeSuccessSound();
@@ -69,7 +70,7 @@ export const useTradeStore = create((set, get) => ({
                 amount: Number(amount)
             });
 
-            toast.success(`Successfully sold ${amount} shares of ${ticker}`);
+            toast.success(`Sold ${amount} ${ticker} at ${money(res.data.tradePrice)} · ${money(res.data.total)} total`);
 
             // Play success sound effect
             playTradeSuccessSound();
@@ -91,13 +92,16 @@ export const useTradeStore = create((set, get) => ({
     // Cash, holdings and debt must come from the same account revision.
     applyAccount: (data, requestSession) => {
         if (requestSession !== session || data.revision < get().revision) return;
-        const { marketOpen, loan, ...account } = data;
+        const { marketOpen, endedAt, resultsReady, loan, ...account } = data;
+        useMarketStore.getState().updateMarketStatus(marketOpen, endedAt, resultsReady);
+        const market = useMarketStore.getState();
+        if (market.resultsReady && !resultsReady) return;
         const previous = get().loan;
         if (previous && !loan && account.loanHistory[0]?.automatic) {
             toast.success("Loan repaid automatically.");
         }
         // Notify once per open-trading interval, even when the participant changes tabs.
-        if (loan) {
+        if (loan && !market.endedAt) {
             const period = Math.floor((loan.termMs - loan.remainingMs) / account.terms.reminderMs);
             const last = previous?._id === loan._id ? previous.lastReminder : 0;
             loan.lastReminder = Math.max(period, last);
@@ -112,9 +116,9 @@ export const useTradeStore = create((set, get) => ({
         }
         set({
             ...account, accountError: false,
-            loan: loan && { ...loan, syncedAt: Date.now(), running: marketOpen },
+            loan: loan && { ...loan, syncedAt: Date.now(), running: market.marketOpen },
         });
-        useMarketStore.setState({ marketOpen, loanRate: account.terms.rate });
+        useMarketStore.setState({ loanRate: account.terms.rate });
     },
 
     refreshAccount: async () => {
@@ -124,6 +128,20 @@ export const useTradeStore = create((set, get) => ({
             get().applyAccount(data, requestSession);
         } catch {
             if (requestSession === session) set({ accountError: true });
+        }
+    },
+
+    removeDividendNotice: id => set(state => ({
+        pendingDividends: state.pendingDividends.filter(item => item._id !== id),
+    })),
+
+    dismissDividend: async id => {
+        const requestSession = session;
+        try {
+            await axiosInstance.delete(`/trade/dividends/${id}/notice`);
+            if (requestSession === session) get().removeDividendNotice(id);
+        } catch {
+            toast.error("Couldn’t dismiss this dividend. Try again.");
         }
     },
 
@@ -151,12 +169,12 @@ export const useTradeStore = create((set, get) => ({
             const res = await axiosInstance.get("/trade/history");
             const tradeHistory = res.data || [];
 
-            set({ tradeHistory });
+            set({ tradeHistory, historyError: false });
             return tradeHistory;
         } catch (error) {
             console.error("Error fetching trade history:", error);
             toast.error("Failed to fetch trade history");
-            set({ tradeHistory: [] });
+            set({ historyError: true });
             return [];
         } finally {
             set({ isLoadingHistory: false });
@@ -209,6 +227,6 @@ export const useTradeStore = create((set, get) => ({
     resetTradeStore: () => {
         session++;
         toast.dismiss("loan-reminder");
-        set({ ...emptyAccount, tradeHistory: [], portfolioStock: null, isTrading: false });
+        set({ ...emptyAccount, historyError: false, tradeHistory: [], portfolioStock: null, isTrading: false });
     },
 }));
