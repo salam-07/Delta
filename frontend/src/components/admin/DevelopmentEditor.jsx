@@ -106,7 +106,7 @@ export default function DevelopmentEditor({ development, onClose, compact = fals
                                                 {stock.ticker}
                                             </span>
                                             <span className="block truncate font-term text-[11px] text-phosphor-mid">
-                                                {stock.name} · now {money(stock.price)}
+                                                Base {money(stock.basePrice ?? stock.price)} · Market {money(stock.price)} · {stock.name}
                                             </span>
                                         </span>
                                         <InlineNumberField

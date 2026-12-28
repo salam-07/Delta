@@ -55,7 +55,7 @@ const AdminStockView = () => {
     };
 
     const adjust = async (direction) => {
-        const newPrice = Math.max(0.01, Number(stock.price) + stepValue() * direction);
+        const newPrice = Math.max(0.01, (stock.basePrice ?? stock.price) + stepValue() * direction);
         await updateStock(stockId, { newPrice });
     };
 
@@ -127,19 +127,20 @@ const AdminStockView = () => {
                             {stock.ticker}
                         </span>
                     </PanelHeader>
-                    <ReadoutStrip cols={3}>
-                        <Readout label="Price" value={money(stock.price)} tone="accent" size="lg" />
+                    <ReadoutStrip cols={4}>
+                        <Readout label="Market price" value={money(stock.price)} tone="accent" size="lg" />
+                        <Readout label="Base price" value={money(stock.basePrice ?? stock.price)} size="lg" />
                         <Readout label="Open" value={money(stock.openingPrice ?? stock.price)} size="lg" />
                         <Readout
                             label="Change on open"
-                            size="lg"
-                            value={<Change absolute={change.absolute} percent={change.percent} size="lg" />}
+                            size="sm"
+                            value={<Change absolute={change.absolute} percent={change.percent} className="flex-wrap" />}
                         />
                     </ReadoutStrip>
                 </Panel>
 
                 {!endedAt && <Panel>
-                    <PanelHeader label="Price control" />
+                    <PanelHeader label="Base price control" />
                     <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-end">
                         <TextField
                             label="Step"

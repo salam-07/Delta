@@ -60,6 +60,7 @@ const AdminUsers = () => {
     // whatever it happened to be when the roster first loaded. The empty-stocks
     // guard was also here, which blanked the whole roster before any stock was
     // listed — a participant with no holdings still has cash and a name.
+    const onlineIds = useMemo(() => new Set(onlineUsers), [onlineUsers]);
     const roster = useMemo(
         () =>
             users.map((user) => {
@@ -70,10 +71,10 @@ const AdminUsers = () => {
                     portfolioValue,
                     totalNetWorth: netWorth(user, portfolioValue),
                     holdingsCount: (user.portfolio ?? []).length,
-                    isOnline: onlineUsers.includes(user._id),
+                    isOnline: onlineIds.has(user._id),
                 };
             }),
-        [users, stocks, onlineUsers]
+        [users, stocks, onlineIds]
     );
 
     const shown = useMemo(() => {

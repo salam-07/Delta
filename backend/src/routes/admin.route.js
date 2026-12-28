@@ -16,6 +16,7 @@ import {
     showTradingHistory,
     setMarketStatus,
     setLoanRate,
+    setVolatility,
     getAnalytics
 } from "../controllers/admin.controller.js";
 
@@ -49,6 +50,7 @@ router.get("/tradehistory", adminRoute, showTradingHistory);
 // market status management
 router.put("/marketstatus", adminRoute, marketAction(setMarketStatus));
 router.put("/loan-rate", adminRoute, marketAction(setLoanRate));
+router.put("/volatility", adminRoute, marketAction(setVolatility));
 router.post("/market/end", adminRoute, finishCompetition);
 router.get("/users/:id/performance", adminRoute, showPerformance);
 

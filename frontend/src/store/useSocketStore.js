@@ -43,6 +43,7 @@ export const useSocketStore = create((set, get) => ({
             if (window.location.pathname.startsWith("/user")) useMarketStore.getState().fetchAllDev();
         });
         socket.on("loanRateChanged", ({ loanRate }) => useMarketStore.setState({ loanRate }));
+        socket.on("volatilityChanged", ({ volatility }) => useMarketStore.setState({ volatility }));
 
         socket.on("marketEnded", ({ endedAt }) => {
             useMarketStore.getState().updateMarketStatus(false, endedAt, true);

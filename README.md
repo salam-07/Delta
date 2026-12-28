@@ -29,6 +29,16 @@ The highest net worth wins. Net worth equals cash plus holdings at live prices m
 
 In **Admin → Stocks**, enter a dollar amount per share and select **Send dividend**. For example, 20 shares at $0.25 add $5.00 to cash and net worth. Holders receive an in-app notice, including on their next sign-in if they were offline. Dividends leave the stock price and trade counts unchanged. They can be sent while trading is open or paused, until Market End.
 
+## Market volatility
+
+In **Admin → Overview**, set volatility from 0% to 100% in steps of 0.01%. The default is 10%. A lower limit takes effect immediately. Zero restores the base price and disables demand adjustments. Re-enabling volatility uses trades still within the rolling window.
+
+Each stock counts the last 60 seconds of open trading. An online participant who bought more shares than they sold counts as one buyer, and a net seller counts as one seller. A flat position change contributes zero. Multiple tabs count once. At least three online participants must have a nonzero net change in that stock.
+
+The target adjustment equals volatility multiplied by the difference between buyer and seller counts, divided by all online participants. At 10% volatility with 6 buyers, 2 sellers and 10 online, a $100 base targets $104. Adjustments move toward their targets over about ten one-second ticks. They return toward zero as trades expire. Closing pauses the demand clock while scheduled development prices continue. Market End freezes the final market price.
+
+Admins see both base and market prices. Orders, charts, net worth and performance cards use market prices. Run one backend process per competition so every participant shares the same connected roster and pricing clock.
+
 ## Ending a competition
 
 **Close market** pauses trading and the loan clock. **Market End** in the admin overview is permanent after confirmation. It stops signups and trading, freezes prices at their current values, collects loan payments already due and saves each participant’s result. The market cannot reopen. Run a single backend process per competition so the order queue and price scheduler share the same cutoff.
@@ -39,7 +49,7 @@ Participants see a private performance card when the competition ends or when th
 
 Choose a target and speed for each affected stock when drafting or editing a development. Immediate takes 10 seconds, Fast takes 30 seconds, Normal takes 90 seconds and Slow takes 150 seconds. Normal is the default for existing drafts.
 
-Publication starts a randomized path from each current price. The server saves that path and broadcasts a shared batch of prices every second, independent of whether orders are open. A newer target replaces the current move. Withdrawing or deleting a development stops its unfinished moves at the current prices.
+Publication starts a randomized path from each current base price. The server saves that path and broadcasts a shared batch of prices every second, independent of whether orders are open. A newer target replaces the current move. Withdrawing or deleting a development stops its unfinished moves at the current base prices.
 
 In Overview, select a stock, enter a target or use the step buttons, choose a pace and apply the move. The controls on the Stocks page still adjust prices instantly. Publish next uses the oldest unpublished draft, including withdrawn drafts. Current targets shows the last published development still on the wire and the targets it had at publication. Editing its targets takes effect on republication.
 

@@ -52,7 +52,7 @@ const AdminStockTable = ({
 
     const adjust = (stock, direction) => {
         const delta = step(stock._id) * direction;
-        const newPrice = Math.max(0.01, parseFloat(stock.price) + delta);
+        const newPrice = Math.max(0.01, (stock.basePrice ?? stock.price) + delta);
         updateStock(stock._id, { newPrice });
     };
 
@@ -187,14 +187,14 @@ const AdminStockTable = ({
                                             Open
                                         </th>
                                         <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                            Price
+                                            Market
                                         </th>
                                         <th scope="col" className="px-4 py-2 text-right font-term text-[10px] uppercase tracking-label text-phosphor-mid">
                                             Change
                                         </th>
                                         {showActions ? (
                                             <th scope="col" className="px-4 py-2 text-center font-term text-[10px] uppercase tracking-label text-phosphor-mid">
-                                                Adjust price
+                                                Adjust base
                                             </th>
                                         ) : null}
                                         {showActions && (
@@ -223,6 +223,7 @@ const AdminStockTable = ({
                                                 </td>
                                                 <td className="px-4 py-3 text-right font-term text-sm text-phosphor-bright">
                                                     {money(stock.price)}
+                                                    <span className="mt-0.5 block whitespace-nowrap text-[11px] text-phosphor-mid">Base {money(stock.basePrice ?? stock.price)}</span>
                                                 </td>
                                                 <td className="px-4 py-3 text-right text-xs">
                                                     <Change absolute={change.absolute} percent={change.percent} />
@@ -259,8 +260,9 @@ const AdminStockTable = ({
                                     <li key={stock._id} className="border-b border-phosphor/15 px-4 py-3.5 last:border-b-0">
                                         <div className="flex items-center justify-between gap-3">
                                             {ticker(stock)}
-                                            <span className="font-term text-base text-phosphor-bright">
-                                                {money(stock.price)}
+                                            <span className="flex flex-wrap justify-end gap-x-3 font-term text-xs text-phosphor-mid">
+                                                <span>Base {money(stock.basePrice ?? stock.price)}</span>
+                                                <span>Market <strong className="text-phosphor-bright">{money(stock.price)}</strong></span>
                                             </span>
                                         </div>
                                         <div className="mt-1.5 flex items-baseline justify-between gap-3">

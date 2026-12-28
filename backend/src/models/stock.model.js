@@ -18,6 +18,8 @@ const stockSchema = new mongoose.Schema(
             type: Number,
             required: true,
         },
+        // Only admins and the price engine need the underlying development price.
+        basePrice: { type: Number, select: false },
         priceAt: Number,
         // Future prices are server-only. Ordinary stock queries never return them.
         movement: {

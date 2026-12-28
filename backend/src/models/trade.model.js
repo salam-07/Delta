@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 const tradeSchema = new mongoose.Schema({
+    marketMs: { type: Number, select: false },
     traderId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
@@ -27,6 +28,7 @@ const tradeSchema = new mongoose.Schema({
     { timestamps: true }
 );
 
+tradeSchema.index({ marketMs: 1 }, { sparse: true });
 const Trade = mongoose.model("Trade", tradeSchema);
 
 export default Trade;

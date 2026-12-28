@@ -56,7 +56,7 @@ export function CurrentTargets({ current, stocks, moves, loading, className }) {
                         const move = moves.get(target.stockId);
                         const running = move && move.developmentId === current._id;
                         const status = !stock ? (loading ? "…" : "Delisted") : running ? `${move.left}s`
-                            : move ? "Replaced" : stock.price === target.newPrice ? "Reached" : "Off target";
+                            : move ? "Replaced" : (stock.basePrice ?? stock.price) === target.newPrice ? "Reached" : "Off target";
                         return (
                             <li key={target.stockId} className="flex items-center justify-between gap-2 border-b border-phosphor/10 px-3 py-2 text-xs xl:px-4">
                                 <span className="min-w-0">
@@ -64,7 +64,7 @@ export function CurrentTargets({ current, stocks, moves, loading, className }) {
                                     <span className="mt-0.5 block text-[10px] text-phosphor-mid">{speedLabel(target.speed)}</span>
                                 </span>
                                 <span className="text-right">
-                                    {money(stock?.price)} <span className="text-phosphor-mid">→</span> <span className="text-signal-cyan">{money(target.newPrice)}</span>
+                                    {money(stock?.basePrice ?? stock?.price)} <span className="text-phosphor-mid">→</span> <span className="text-signal-cyan">{money(target.newPrice)}</span>
                                     <span className={`mt-0.5 block text-[11px] ${running || status === "Reached" ? "text-phosphor" : "text-phosphor-mid"}`}>{status}</span>
                                 </span>
                             </li>

@@ -6,7 +6,8 @@ function mergeQuotes(stocks, latest) {
     return stocks.map(stock => {
         const quote = latest.get(stock._id);
         if (!quote || quote.priceAt <= (stock.priceAt ?? 0)) return stock;
-        return { ...stock, price: quote.price, priceAt: quote.priceAt, tick: Math.sign(quote.price - stock.price) };
+        return { ...stock, price: quote.price, basePrice: quote.basePrice,
+            priceAt: quote.priceAt, tick: Math.sign(quote.price - stock.price) };
     });
 }
 
@@ -18,6 +19,19 @@ export const useMarketStore = create((set, get) => ({
     resultsReady: false,
     isEnding: false,
     loanRate: null,
+    volatility: null,
+
+    setVolatility: async volatility => {
+        try {
+            const { data } = await axiosInstance.put("/admin/volatility", { volatility });
+            set({ volatility: data.volatility });
+            toast.success(volatility ? `Market volatility set to ±${volatility}%.` : "Market volatility off.");
+            return true;
+        } catch (error) {
+            toast.error(error.response?.data?.message || "Could not update volatility.");
+            return false;
+        }
+    },
 
     setLoanRate: async (rate) => {
         try {
@@ -83,7 +97,7 @@ export const useMarketStore = create((set, get) => ({
         try {
             const res = await axiosInstance.get("/market/status");
             get().updateMarketStatus(res.data.isOpen, res.data.endedAt, res.data.resultsReady);
-            set({ loanRate: res.data.loanRate });
+            set({ loanRate: res.data.loanRate, volatility: res.data.volatility ?? null });
         } catch (error) {
             toast.error("Failed to fetch market status");
             console.error("Error fetching market status:", error);

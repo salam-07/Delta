@@ -19,11 +19,11 @@ import { dateTime } from "../../lib/format";
 function MarketControl() {
     const { marketOpen, isMarketStatusLoading, toggleMarketStatus } = useMarketStore();
     return (
-        <Panel className="flex min-w-0 flex-col justify-between gap-2 p-2.5 xl:px-4">
+        <Panel className="col-span-2 flex min-w-0 items-center justify-between gap-2 px-3 py-2 xl:col-span-1 xl:flex-col xl:items-stretch xl:p-2.5">
             <h2 className="flex items-center gap-2 text-[10px] uppercase tracking-label text-phosphor-mid">
                 <Lamp on={marketOpen} />Market {marketOpen ? "open" : "closed"}
             </h2>
-            <Button variant={marketOpen ? "danger" : "buy"} className="!h-10 !px-1 max-sm:!text-[10px]"
+            <Button variant={marketOpen ? "danger" : "buy"} className="!h-10 xl:!px-1 max-sm:!text-[10px]"
                 onClick={toggleMarketStatus} loading={isMarketStatusLoading}>
                 {marketOpen ? "Close market" : "Open market"}
             </Button>
@@ -31,31 +31,30 @@ function MarketControl() {
     );
 }
 
-function LoanRateControl() {
-    const { loanRate, setLoanRate } = useMarketStore();
+function RateControl({ id, label, rate, onSave, max }) {
     const [draft, setDraft] = useState(null);
     const [saving, setSaving] = useState(false);
-    const value = draft ?? loanRate ?? "";
+    const value = draft ?? rate ?? "";
     const save = async event => {
         event.preventDefault();
         if (saving || value === "") return;
         setSaving(true);
-        if (await setLoanRate(Number(value))) setDraft(null);
+        if (await onSave(Number(value))) setDraft(null);
         setSaving(false);
     };
 
     return (
-        <Panel className="min-w-0 p-2.5 xl:px-4">
+        <Panel className="min-w-0 p-2.5">
             <form onSubmit={save} className="flex h-full flex-col justify-between gap-2">
-                <label htmlFor="loan-rate" className="text-[10px] uppercase tracking-label text-phosphor-mid">
-                    Loan <span className="hidden min-[390px]:inline">interest </span>rate
+                <label htmlFor={id} className="text-[10px] uppercase tracking-label text-phosphor-mid">
+                    {id === "loan-rate" ? <>Loan <span className="max-[389px]:hidden">interest </span>rate</> : label}
                 </label>
                 <div className="flex gap-1.5">
-                    <TextField id="loan-rate" type="number" aria-label="Loan interest rate" value={value} min="0" step="0.01"
+                    <TextField id={id} aria-label={label} type="number" value={value} min="0" max={max} step="0.01"
                         required inputMode="decimal" suffix="%" containerClassName="min-w-0 flex-1" className="!pl-2 !pr-6" disabled={saving}
                         onChange={event => setDraft(event.target.value)} />
                     <Button type="submit" className="!h-10 !px-2" loading={saving}
-                        disabled={value === "" || Number(value) === loanRate}>OK</Button>
+                        aria-label={`Apply ${label.toLowerCase()}`} disabled={rate == null || value === "" || Number(value) === rate}>OK</Button>
                 </div>
             </form>
         </Panel>
@@ -100,6 +99,7 @@ export default function AdminHome() {
     const [editing, setEditing] = useState(null);
     const [section, setSection] = useState("Stocks");
     const { endedAt, resultsReady, finishMarket, isEnding } = useMarketStore();
+    const { loanRate, setLoanRate, volatility, setVolatility } = useMarketStore();
     const [confirmEnd, setConfirmEnd] = useState(false);
     const cancelEnd = useCallback(() => {
         if (!isEnding) setConfirmEnd(false);
@@ -161,9 +161,10 @@ export default function AdminHome() {
     return (
         <AdminLayout title="Overview" actions={actions}>
             <div className="grid h-[calc(100dvh-8.5rem)] grid-rows-[auto_auto_auto_minmax(19rem,1fr)] gap-3 sm:h-[calc(100dvh-9.5rem)] md:h-[min(58rem,calc(100dvh-9rem))] md:grid-cols-2 md:grid-rows-[auto_minmax(26rem,1fr)]">
-                <div className="grid min-w-0 grid-cols-2 gap-3">
+                <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3 xl:gap-3">
                     <MarketControl />
-                    <LoanRateControl />
+                    <RateControl id="loan-rate" label="Loan interest rate" rate={loanRate} onSave={setLoanRate} />
+                    <RateControl id="volatility" label="Volatility" rate={volatility} onSave={setVolatility} max={100} />
                 </div>
                 <NextDevelopment drafts={drafts} loading={isDevsLoading} onEdit={setEditing} />
 

@@ -1,6 +1,6 @@
 import { isObjectIdOrHexString } from "mongoose";
 import { SPEEDS } from "../lib/pricePath.js";
-import { priceWrite, setManualPrice, startMoves, stopMoves } from "../lib/priceEngine.js";
+import { priceWrite, setManualPrice, startMoves, stopMoves, applyVolatility, syncPriceClock } from "../lib/priceEngine.js";
 import Stock from "../models/stock.model.js";
 import User from "../models/user.model.js";
 import Development from "../models/development.model.js";
@@ -8,7 +8,7 @@ import History from "../models/history.model.js";
 import Trade from "../models/trade.model.js";
 import { cents, changeMarketStatus, settleDueLoans } from "../lib/loans.js";
 import Market, { DEFAULT_LOAN_RATE } from "../models/market.model.js";
-import { emitToAll } from "../lib/socket.js";
+import { emitToAll, io } from "../lib/socket.js";
 
 export const createStock = async (req, res) => {
 
@@ -17,8 +17,11 @@ export const createStock = async (req, res) => {
         // validation checks
 
         // if any field empty
-        if (!ticker || !name || !price) {
+        if (!ticker || !name || price == null) {
             return res.status(400).json({ message: "All fields required" });
+        }
+        if (!Number.isFinite(price) || price < 0.01 || cents(price) !== price || !Number.isSafeInteger(Math.round(price * 100))) {
+            return res.status(400).json({ message: "Enter a positive price with up to two decimal places." });
         }
 
         // check if stock ticker already exists
@@ -33,6 +36,7 @@ export const createStock = async (req, res) => {
                 ticker: ticker,
                 name: name,
                 openingPrice: price,
+                basePrice: price,
                 price: price,
             }
         );
@@ -319,6 +323,25 @@ export async function setLoanRate(req, res) {
     res.json({ loanRate: rate });
 }
 
+export async function setVolatility(req, res) {
+    const volatility = req.body?.volatility;
+    if (!Number.isFinite(volatility) || volatility < 0 || volatility > 100 || cents(volatility) !== volatility) {
+        return res.status(400).json({ message: "Enter a percentage from 0 to 100 with up to two decimal places." });
+    }
+    try {
+        await priceWrite(async () => {
+            const market = await Market.findOneAndUpdate({}, { $set: { volatility } },
+                { upsert: true, new: true, runValidators: true }).lean();
+            await applyVolatility(market);
+            io.to("admins").emit("volatilityChanged", { volatility });
+        });
+        res.json({ volatility });
+    } catch (error) {
+        console.error("Volatility update failed", error);
+        res.status(503).json({ message: "Couldn’t confirm volatility. Refresh and retry." });
+    }
+}
+
 export const setMarketStatus = async (req, res) => {
     try {
         const { isOpen } = req.body;
@@ -327,7 +350,11 @@ export const setMarketStatus = async (req, res) => {
             return res.status(400).json({ message: "isOpen must be a boolean value" });
         }
 
-        const market = await changeMarketStatus(isOpen);
+        const market = await priceWrite(async () => {
+            const status = await changeMarketStatus(isOpen);
+            syncPriceClock(status);
+            return status;
+        });
 
         // Emit real-time market status update to all connected clients
         emitToAll("marketStatusChanged", {

@@ -1,12 +1,14 @@
 import Stock from "../models/stock.model.js";
 import History from "../models/history.model.js";
 import Development from "../models/development.model.js";
-import Market, { DEFAULT_LOAN_RATE } from "../models/market.model.js";
+import Market, { DEFAULT_LOAN_RATE, DEFAULT_VOLATILITY } from "../models/market.model.js";
 
 
 export const viewAllStocks = async (req, res) => {
     try {
-        const stocks = await Stock.find({}).lean(); // select all that are not index
+        const query = Stock.find({});
+        if (req.user.role === "admin") query.select("+basePrice");
+        const stocks = await query.lean();
         res.status(200).json(stocks);
     } catch (error) {
         console.log("Error in viewAllStocks Controller", error);
@@ -17,7 +19,9 @@ export const viewAllStocks = async (req, res) => {
 export const viewStock = async (req, res) => {
     try {
         const { id } = req.params;
-        const stockInfo = await Stock.findById(id).lean();
+        const query = Stock.findById(id);
+        if (req.user.role === "admin") query.select("+basePrice");
+        const stockInfo = await query.lean();
         res.status(200).json(stockInfo);
     } catch (error) {
         console.log("Error in viewStock Controller", error);
@@ -104,6 +108,7 @@ export const getMarketStatus = async (req, res) => {
         const market = await Market.findOne({}).lean();
         res.json({
             isOpen: Boolean(market?.isOpen), loanRate: market?.loanRate ?? DEFAULT_LOAN_RATE,
+            ...(req.user.role === "admin" && { volatility: market?.volatility ?? DEFAULT_VOLATILITY }),
             endedAt: market?.endedAt ?? null, resultsReady: Boolean(market?.resultsReady),
         });
 

@@ -1,6 +1,10 @@
 import Stock from "../models/stock.model.js";
 import History from "../models/history.model.js";
-import { emitToAll } from "./socket.js";
+import Trade from "../models/trade.model.js";
+import Market, { DEFAULT_VOLATILITY } from "../models/market.model.js";
+import { emitQuotes, onlineParticipants } from "./socket.js";
+import { DemandBook, demandWindowMs, marketPrice } from "./demand.js";
+import { marketClock, tradingTime } from "./loans.js";
 import { pricePath } from "./pricePath.js";
 
 // One clock for the market. All price writes share a queue so an in-flight
@@ -12,42 +16,87 @@ export function priceWrite(work) {
     return result;
 }
 
+const demand = new DemandBook();
+const moving = new Set();
+const dirty = new Set();
+let market;
 let timer;
 let frozen = false;
 
 export async function freezePrices() {
     frozen = true;
     clearTimeout(timer);
+    demand.stocks.clear();
+    moving.clear();
+    dirty.clear();
     await Stock.updateMany({ movement: { $exists: true } }, { $unset: { movement: 1 } });
 }
 
-function wakeAt(at) {
-    clearTimeout(timer);
-    if (!at || frozen) return;
-    timer = setTimeout(() => {
-        priceWrite(async () => {
-            await advancePrices();
-            await resumePrices();
-        }).catch(error => {
+// Share a heartbeat across all moves and all trades. A busy stock still
+// produces at most one combined quote per tick. An idle market has no timer.
+function schedule(delay = 1000) {
+    if (timer || frozen || !(moving.size || dirty.size || (market?.isOpen && demand.stocks.size))) return;
+    timer = setTimeout(async () => {
+        const start = Date.now();
+        try {
+            await priceWrite(() => advancePrices());
+        } catch (error) {
             console.error("Price update failed", error);
-            wakeAt(Date.now() + 1000);
-        });
-    }, Math.max(0, at - Date.now()));
+        } finally {
+            timer = null;
+            schedule(Math.max(1, start + 1000 - Date.now()));
+        }
+    }, delay);
     timer.unref();
 }
 
-// The indexed deadline and the precomputed path survive a server restart.
-// An idle market has neither a running timer nor a polling query.
+export function recordTrade(trade) {
+    if (frozen) return;
+    demand.record(trade);
+    schedule();
+}
+
+export function syncPriceClock(status) {
+    market = status;
+    schedule();
+}
+
+// Reconstruct only the last minute of open trading, including across pauses.
+// Older deployments have no basePrice, so their current quote is their base.
 export async function resumePrices() {
-    const first = await Stock.findOne({ "movement.nextAt": { $exists: true } })
-        .sort({ "movement.nextAt": 1 }).select("+movement").lean();
-    wakeAt(first?.movement.nextAt);
+    const clock = await marketClock();
+    if (clock.endedAt) return;
+    market = await Market.findOne().lean();
+    const stocks = await Stock.find().select("price +basePrice +movement").lean();
+    for (const stock of stocks) {
+        const id = String(stock._id);
+        if (stock.movement) moving.add(id);
+        if (stock.basePrice && stock.basePrice !== stock.price) {
+            const state = demand.entry(id);
+            state.offset = state.target = stock.price / stock.basePrice - 1;
+        }
+    }
+    // Stream recovery in batches to avoid holding a second copy of the window.
+    const trades = Trade.find({ marketMs: { $gt: clock.time - demandWindowMs } })
+        .select("stockId traderId amount type +marketMs").lean().cursor();
+    for await (const trade of trades) demand.record(trade);
+    const changes = demand.clamp(market?.volatility ?? DEFAULT_VOLATILITY);
+    for (const id of moving) changes.add(id);
+    await writeQuotes(changes, Date.now());
+    schedule();
+}
+
+export async function applyVolatility(status) {
+    market = status;
+    const changes = demand.clamp(market.volatility);
+    await writeQuotes(changes, Date.now());
+    schedule();
 }
 
 export async function startMoves({ _id: developmentId, stockPriceChanges: changes }) {
     if (!changes.length) return;
-    const stocks = await Stock.find({ _id: { $in: changes.map(c => c.stockId) } }).select("price").lean();
-    const start = new Map(stocks.map(stock => [String(stock._id), stock.price]));
+    const stocks = await Stock.find({ _id: { $in: changes.map(c => c.stockId) } }).select("price +basePrice").lean();
+    const start = new Map(stocks.map(stock => [String(stock._id), stock.basePrice ?? stock.price]));
     const startedAt = Date.now();
     const writes = [];
     for (const change of changes) {
@@ -61,51 +110,90 @@ export async function startMoves({ _id: developmentId, stockPriceChanges: change
         } });
     }
     if (writes.length) await Stock.bulkWrite(writes);
-    await resumePrices();
+    for (const { updateOne } of writes) {
+        const id = String(updateOne.filter._id);
+        if (updateOne.update.$set) moving.add(id);
+        else moving.delete(id);
+    }
+    schedule();
     return start;
 }
 
 export async function stopMoves(developmentId) {
     await Stock.updateMany({ "movement.developmentId": developmentId }, { $unset: { movement: 1 } });
-    await resumePrices();
+    // The next tick drops withdrawn or delisted stocks from the active set.
 }
 
 export async function advancePrices(now = Date.now()) {
     if (frozen) return;
-    const due = await Stock.find({ "movement.nextAt": { $lte: now } }).select("+movement").lean();
-    if (!due.length) return;
-
-    const writes = [];
-    const history = [];
-    const quotes = [];
-    for (const stock of due) {
-        const { startedAt, cursor, prices } = stock.movement;
-        const end = Math.min(prices.length, Math.floor((now - startedAt) / 1000));
-        // Fill gaps after a delayed wake-up without broadcasting stale quotes.
-        for (let i = cursor; i < end; i++) {
-            history.push({ stockId: stock._id, price: prices[i], createdAt: new Date(startedAt + (i + 1) * 1000) });
-        }
-        const price = prices[end - 1];
-        const priceAt = startedAt + end * 1000;
-        const update = { $set: { price, priceAt } };
-        if (end === prices.length) update.$unset = { movement: 1 };
-        else Object.assign(update.$set, { "movement.cursor": end, "movement.nextAt": priceAt + 1000 });
-        writes.push({ updateOne: { filter: { _id: stock._id }, update } });
-        quotes.push({ stockId: stock._id, price, priceAt });
-    }
-
-    await Stock.bulkWrite(writes);
-    emitToAll("stockPricesUpdated", quotes);
-    await History.insertMany(history);
+    const changes = market?.isOpen
+        ? demand.advance(tradingTime(market, now), onlineParticipants, market.volatility ?? DEFAULT_VOLATILITY)
+        : new Set();
+    for (const id of moving) changes.add(id);
+    await writeQuotes(changes, now);
 }
 
-export async function setManualPrice(id, price) {
+async function writeQuotes(changes, now) {
+    for (const id of changes) dirty.add(id);
+    if (!dirty.size) return;
+    const stocks = await Stock.find({ _id: { $in: [...dirty] } })
+        .select("price priceAt +basePrice +movement").lean();
+    const writes = [], history = [], quotes = [];
+    const stillMoving = new Set();
+    const volatility = market?.volatility ?? DEFAULT_VOLATILITY;
+    for (const stock of stocks) {
+        const id = String(stock._id);
+        const offset = demand.offset(id);
+        const move = stock.movement;
+        const fields = {};
+        const update = { $set: fields };
+        let base = stock.basePrice ?? stock.price;
+        let advanced = false;
+        if (move && move.nextAt <= now) {
+            const { startedAt, cursor, prices } = move;
+            const end = Math.min(prices.length, Math.floor((now - startedAt) / 1000));
+            for (let i = cursor; i < end - 1; i++) {
+                const at = startedAt + (i + 1) * 1000;
+                if (at > (stock.priceAt ?? 0)) history.push({
+                    stockId: stock._id, price: marketPrice(prices[i], offset, volatility), createdAt: new Date(at),
+                });
+            }
+            base = prices[end - 1];
+            advanced = true;
+            if (end === prices.length) update.$unset = { movement: 1 };
+            else {
+                fields["movement.cursor"] = end;
+                fields["movement.nextAt"] = startedAt + (end + 1) * 1000;
+            }
+        }
+        if (move && !update.$unset) stillMoving.add(id);
+        const price = marketPrice(base, offset, volatility);
+        if (!advanced && price === stock.price) continue;
+        const priceAt = Math.max(now, (stock.priceAt ?? 0) + 1);
+        Object.assign(fields, { price, priceAt, basePrice: base });
+        writes.push({ updateOne: { filter: { _id: stock._id }, update } });
+        quotes.push({ stockId: stock._id, price, priceAt, basePrice: base });
+        history.push({ stockId: stock._id, price, createdAt: new Date(priceAt) });
+    }
+
+    if (writes.length) await Stock.bulkWrite(writes);
+    for (const id of dirty) if (!stillMoving.has(id)) moving.delete(id);
+    dirty.clear();
+    if (quotes.length) {
+        emitQuotes(quotes);
+        await History.insertMany(history);
+    }
+}
+
+export async function setManualPrice(id, basePrice) {
+    const price = marketPrice(basePrice, demand.offset(String(id).toLowerCase()), market?.volatility ?? DEFAULT_VOLATILITY);
     const priceAt = Date.now();
     const stock = await Stock.findByIdAndUpdate(id, {
-        $set: { price, priceAt }, $unset: { movement: 1 },
-    }, { new: true }).lean();
+        $set: { basePrice, price, priceAt }, $unset: { movement: 1 },
+    }, { new: true }).select("+basePrice").lean();
     if (stock) {
-        emitToAll("stockPricesUpdated", [{ stockId: stock._id, price, priceAt }]);
+        moving.delete(String(stock._id));
+        emitQuotes([{ stockId: stock._id, price, priceAt, basePrice }]);
         await History.create({ stockId: id, price, createdAt: new Date(priceAt) });
     }
     return stock;

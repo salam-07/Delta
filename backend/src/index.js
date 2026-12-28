@@ -50,24 +50,23 @@ if (process.env.NODE_ENV === "production") {
     });
 }
 
-server.listen(PORT, () => {
-    console.log("Server running on port", PORT);
-    const connected = connectDB();
-    connected.then(async () => {
-        const market = await Market.findOne().lean();
-        if (!market?.endedAt) {
-            await priceWrite(resumePrices);
-            await resumeDividends();
-        }
-        else if (!market.resultsReady) await endMarket();
-    }).catch(error => console.error("Market recovery failed", error));
-    connected.then(async function sweep() {
-        try {
-            const keepRunning = await settleDueLoans();
-            if (!keepRunning) return;
-        } catch (error) {
-            console.error("Loan settlement failed", error);
-        }
-        setTimeout(sweep, 5000).unref();
-    });
-});
+async function sweep() {
+    try {
+        const keepRunning = await settleDueLoans();
+        if (!keepRunning) return;
+    } catch (error) {
+        console.error("Loan settlement failed", error);
+    }
+    setTimeout(sweep, 5000).unref();
+}
+
+// Load the rolling window before accepting orders so startup never counts a
+// trade twice (once from the database and once from the order handler).
+await connectDB();
+const market = await Market.findOne().lean();
+if (!market?.endedAt) {
+    await priceWrite(resumePrices);
+    await resumeDividends();
+} else if (!market.resultsReady) await endMarket();
+sweep();
+server.listen(PORT, () => console.log("Server running on port", PORT));

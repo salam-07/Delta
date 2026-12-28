@@ -1,6 +1,7 @@
 import Stock from "../models/stock.model.js";
 import Trade from "../models/trade.model.js";
 import { cents, updateAccount } from "../lib/loans.js";
+import { recordTrade } from "../lib/priceEngine.js";
 
 const placeOrder = type => async (req, res) => {
     const { ticker, amount } = req.body;
@@ -10,7 +11,7 @@ const placeOrder = type => async (req, res) => {
         return res.status(400).json({ message: "Invalid order." });
     }
 
-    const stock = await Stock.findOne({ ticker }).lean();
+    const stock = await Stock.findOne({ ticker }).select("price").lean();
     if (!stock) return res.status(404).json({ message: "Stock not found." });
     const total = cents(stock.price * quantity);
     if (!Number.isFinite(total) || total < 0) {
@@ -43,8 +44,10 @@ const placeOrder = type => async (req, res) => {
     if (!updated) return res.status(409).json({ message: "Account changed. Review your order again." });
 
     const trade = await Trade.create({
+        marketMs: req.clock.time,
         traderId: user._id, stockId: stock._id, amount: quantity, type, tradePrice: stock.price, total,
     });
+    recordTrade(trade);
     res.status(201).json(trade);
 };
 
