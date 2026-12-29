@@ -26,6 +26,7 @@ const PORT = process.env.PORT;
 // Note: app is now imported from socket.js instead of created here
 
 // middleware
+app.use("/api/admin/tv", express.json({ limit: "6mb" }));
 app.use(express.json());
 app.use(cookieParser());
 // cors policy for dev - allow local network access

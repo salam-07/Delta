@@ -9,6 +9,7 @@ import Trade from "../models/trade.model.js";
 import { cents, changeMarketStatus, settleDueLoans } from "../lib/loans.js";
 import Market, { DEFAULT_LOAN_RATE } from "../models/market.model.js";
 import { emitToAll, io } from "../lib/socket.js";
+import { suggest } from "../lib/tvNews.js";
 
 export const createStock = async (req, res) => {
 
@@ -273,7 +274,9 @@ export const postDevelopment = async (req, res) => {
             const update = status
                 ? { posted: true, publishedAt: new Date(), publishedTargets: development.stockPriceChanges }
                 : { posted: false, $unset: { publishedAt: 1, publishedTargets: 1 } };
-            return Development.findByIdAndUpdate(id, update, { new: true }).lean();
+            const published = await Development.findByIdAndUpdate(id, update, { new: true }).lean();
+            if (status && published) suggest("Development", published.title);
+            return published;
         });
         if (!updatedDev) return res.status(404).json({ message: "Development not found" });
         emitToAll("developmentsChanged");

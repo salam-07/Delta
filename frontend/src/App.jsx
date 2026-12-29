@@ -4,9 +4,9 @@ import SignUpPage from "./pages/SignUpPage";
 import LoginPage from "./pages/LoginPage";
 import LandingPage from "./pages/LandingPage";
 
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "./store/useAuthStore";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { Toaster } from "react-hot-toast";
 import { LoadingPanel } from "./components/ui/Feedback";
@@ -31,6 +31,7 @@ import UserHistory from "./pages/user/UserHistory";
 import UserDevelopmentView from "./pages/user/UserDevelopmentView";
 import UserHelp from "./pages/user/UserHelp";
 import usePageTracking from "./lib/usePageTracking";
+const Television = lazy(() => import("./tv/Television"));
 
 /**
  * Notifications carry the product's own surface: flat ink panel, phosphor rule,
@@ -57,6 +58,7 @@ const TOAST_OPTIONS = {
 const App = () => {
 
   usePageTracking();
+  const location = useLocation();
 
   const { authUser, checkAuth, isCheckingAuth, isAdmin } = useAuthStore();
 
@@ -74,6 +76,9 @@ const App = () => {
 
   const admin = authUser && isAdmin;
   const user = authUser && !isAdmin;
+  if (admin && location.pathname.replace(/\/$/, "") === "/admin/tv/output") {
+      return <Suspense fallback={null}><Television output /></Suspense>;
+  }
 
   // If not authenticated, show landing page
   if (!authUser) {
@@ -120,6 +125,7 @@ const App = () => {
           <Route path="/admin/trades" element={admin ? <AdminTrades /> : <Navigate to="/" />} />
           <Route path="/admin/users" element={admin ? <AdminUsers /> : <Navigate to="/" />} />
           <Route path="/admin/display" element={admin ? <AdminDisplay /> : <Navigate to="/" />} />
+          <Route path="/admin/tv" element={admin ? <Suspense fallback={null}><Television /></Suspense> : <Navigate to="/" />} />
 
 
           <Route element={user ? <ParticipantSession /> : <Navigate to="/" />}>

@@ -29,6 +29,24 @@ The highest net worth wins. Net worth equals cash plus holdings at live prices m
 
 In **Admin → Stocks**, enter a dollar amount per share and select **Send dividend**. For example, 20 shares at $0.25 add $5.00 to cash and net worth. Holders receive an in-app notice, including on their next sign-in if they were offline. Dividends leave the stock price and trade counts unchanged. They can be sent while trading is open or paused, until Market End.
 
+## Delta TV
+
+Open **Admin → Delta TV**. The competition has one shared program, independent of the trading clock. A five-scene starter script and three editable fictional presenters are included. Replace the sample material in Script and Personalities before the event.
+
+1. Edit scenes, insert lines at any position, set a headline and optional news strip override, then save. Reorder scenes with the arrow controls. Studio uses one presenter and a live quote board. Interview shows two people with the speaker on the left. Breaking shows a full-screen headline.
+2. Add recordings or commercials in Media or directly in the scene editor. Use browser-compatible MP4 or WebM video, PNG or JPEG images, and MP3, WAV, M4A or WebM audio. Files stream through admin-only MongoDB GridFS routes with byte ranges. Allow up to 250 MB per upload on the server and any reverse proxy. Media with a duration runs for its actual length, up to one hour. Remove references from the script before deleting an upload.
+3. **Start TV** opens or focuses a separate projector window. Allow pop-ups, move the window to the extended display and click **Full screen** to activate sound and hide browser controls. The control room stays muted. While on standby, select a timeline scene to preview it privately.
+4. **Go live** starts the broadcast. Pause, seek, resume or stop from the control room. Stop returns to standby at the beginning. Closing a window does not stop the shared clock. A reopened window rejoins the current show.
+5. **Quick news** can temporarily replace the ticker, overlay a banner, or hold the script for a full-screen interruption. **Guest** holds the script for a live guest line. Clear returns early. A new interruption replaces the previous one. The lower strips show live prices versus open and the current news text.
+
+Inbox holds the latest 50 suggestions from published developments, dividends and price moves across 5 percentage point bands relative to open (at most one price suggestion per ticker per minute). Only an admin can put a suggestion on air.
+
+### Kokoro speech
+
+Choose a US or UK English voice in **Personalities**. Use **Generate speech** inside a scene, preview the WAV, then save the scene. **Generate all** fills missing spoken lines in the saved script, preserving uploads and ads. Keep the dashboard open until it finishes. Changing a script or its voice detaches stale generated audio. Previously generated files stay in Media and identical text and voice reuse the stored recording. Scene timing follows the actual audio length. Quick news and Guest can prepare speech before sending a full-screen interruption or guest on air. Banners and ticker changes are visual only.
+
+Generation runs on the backend CPU in a separate process with a single queue. The first request downloads the quantized Kokoro model from Hugging Face (about 92 MB) unless already cached. For offline setup, put the model's config.json, tokenizer.json, tokenizer_config.json and onnx/model_quantized.onnx in `backend/.kokoro/` or set `KOKORO_MODEL_PATH` to their absolute parent directory. No API key is required. The model is released after ten idle minutes. Lines without audio use estimated subtitle timing. There is no alternate speech engine.
+
 ## Market volatility
 
 In **Admin → Overview**, set volatility from 0% to 100% in steps of 0.01%. The default is 10%. A lower limit takes effect immediately. Zero restores the base price and disables demand adjustments. Re-enabling volatility uses trades still within the rolling window.

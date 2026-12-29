@@ -1,6 +1,7 @@
 import Dividend from "../models/dividend.model.js";
 import User from "../models/user.model.js";
 import { emitToUser } from "./socket.js";
+import { suggest } from "./tvNews.js";
 
 // One atomic operation per account, including the receipt and revision.
 // Conditional writes also make partial bulk writes safe to resume on standalone MongoDB.
@@ -24,6 +25,7 @@ export async function payDividend(dividend) {
     if (credits.length) await User.bulkWrite(credits);
     const result = await Dividend.updateOne({ _id, paid: false }, { paid: true });
     if (result.modifiedCount) {
+        suggest("Dividend", ticker + " pays a dividend of $" + perShare.toFixed(2) + " per share");
         for (const recipient of recipients) emitToUser(String(recipient._id), "dividendPaid");
     }
 }

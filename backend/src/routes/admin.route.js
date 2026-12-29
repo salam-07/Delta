@@ -1,4 +1,5 @@
 import express from "express";
+import tv from "./tv.route.js";
 
 // controller functions
 import {
@@ -27,6 +28,7 @@ import { finishCompetition, showPerformance } from "../controllers/performance.c
 import { sendDividend } from "../controllers/dividend.controller.js";
 
 const router = express.Router();
+router.use("/tv", tv);
 
 // stocks management routes
 router.post("/createstock", adminRoute, marketAction(createStock));

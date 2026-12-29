@@ -6,6 +6,7 @@ import { emitQuotes, onlineParticipants } from "./socket.js";
 import { DemandBook, demandWindowMs, marketPrice } from "./demand.js";
 import { marketClock, tradingTime } from "./loans.js";
 import { pricePath } from "./pricePath.js";
+import { priceNews } from "./tvNews.js";
 
 // One clock for the market. All price writes share a queue so an in-flight
 // tick cannot overwrite a newer development, withdrawal or manual quote.
@@ -137,7 +138,8 @@ async function writeQuotes(changes, now) {
     for (const id of changes) dirty.add(id);
     if (!dirty.size) return;
     const stocks = await Stock.find({ _id: { $in: [...dirty] } })
-        .select("price priceAt +basePrice +movement").lean();
+        .select("ticker openingPrice price priceAt +basePrice +movement").lean();
+    const changesForNews = [];
     const writes = [], history = [], quotes = [];
     const stillMoving = new Set();
     const volatility = market?.volatility ?? DEFAULT_VOLATILITY;
@@ -173,6 +175,7 @@ async function writeQuotes(changes, now) {
         Object.assign(fields, { price, priceAt, basePrice: base });
         writes.push({ updateOne: { filter: { _id: stock._id }, update } });
         quotes.push({ stockId: stock._id, price, priceAt, basePrice: base });
+        changesForNews.push({ stock, price });
         history.push({ stockId: stock._id, price, createdAt: new Date(priceAt) });
     }
 
@@ -181,6 +184,7 @@ async function writeQuotes(changes, now) {
     dirty.clear();
     if (quotes.length) {
         emitQuotes(quotes);
+        priceNews(changesForNews);
         await History.insertMany(history);
     }
 }
@@ -188,10 +192,12 @@ async function writeQuotes(changes, now) {
 export async function setManualPrice(id, basePrice) {
     const price = marketPrice(basePrice, demand.offset(String(id).toLowerCase()), market?.volatility ?? DEFAULT_VOLATILITY);
     const priceAt = Date.now();
-    const stock = await Stock.findByIdAndUpdate(id, {
+    const previous = await Stock.findByIdAndUpdate(id, {
         $set: { basePrice, price, priceAt }, $unset: { movement: 1 },
-    }, { new: true }).select("+basePrice").lean();
+    }, { new: false }).lean();
+    const stock = previous && { ...previous, price, priceAt, basePrice };
     if (stock) {
+        priceNews([{ stock: previous, price }]);
         moving.delete(String(stock._id));
         emitQuotes([{ stockId: stock._id, price, priceAt, basePrice }]);
         await History.create({ stockId: id, price, createdAt: new Date(priceAt) });

@@ -8,6 +8,7 @@ import {
     Presentation,
     Settings,
     TrendingUp,
+    Tv,
     Users,
 } from 'lucide-react';
 import AppSidebar from '../components/AppSidebar';
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
     { id: 'developments', label: 'Developments', icon: FileText, path: '/admin/developments' },
     { id: 'analytics', label: 'Analytics', icon: ChartPie, path: '/admin/analytics' },
     { id: 'display', label: 'Display Screen', icon: Presentation, path: '/admin/display' },
+    { id: 'tv', label: 'Delta TV', icon: Tv, path: '/admin/tv' },
     { id: 'settings', label: 'Settings', icon: Settings, path: '/admin/settings' },
 ];
 
