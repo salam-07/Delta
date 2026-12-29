@@ -34,4 +34,5 @@ frontend/package-lock.json
 PORTFOLIO_CASE_STUDY.md
 
 output
-shared
+shared/*
+!shared/tv.mjs
